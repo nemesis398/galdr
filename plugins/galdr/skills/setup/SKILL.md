@@ -52,7 +52,9 @@ example's.
   A path is asked as a path; `~/` is expanded by the script.
 - An object, a list or a Markdown value: show it whole and offer keep, edit or skip.
 - An optional key may be skipped; a skipped key is left out of the answers.
-- To clear a key, answer `null`. Never ask for a token: the Plane token is only
+- To clear a key, answer `null`. Answers merge into the file, so an object edited
+  whole keeps the entries you leave out: send `null` for each entry the user
+  removed. Never ask for a token: the Plane token is only
   ever the variable `PLANE_API_TOKEN` in the user's environment.
 - Keep the example's neutral values (`example.org`, `/path/to/vault`) out of the
   answers unless the user picks them.
