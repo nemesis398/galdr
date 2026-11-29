@@ -317,8 +317,7 @@ cmd_survey() {
     pe=false; [ -e "$prose" ] && pe=true
     statusline_now
     hi=false; [ -n "$(plugin_field handoff installPath)" ] && hi=true
-    srv=absent
-    [ -f "$CLAUDE_JSON" ] && jq -e '.mcpServers.plane? != null' "$CLAUDE_JSON" >/dev/null 2>&1 && srv=present
+    srv=absent; plane_present && srv=present
     cop=false; command -v claude >/dev/null 2>&1 && cop=true
     jq -nc --argjson plugins "$plugins" --argjson configs "$configs" --arg pp "$prose" \
         --argjson pe "$pe" --arg sc "$SL_CMD" --arg so "$SL_OWNER" --argjson hi "$hi" \
@@ -347,6 +346,11 @@ need_backup() {
     [ -n "$BACKUP" ] || usage "$CMD needs --backup <dir>, the directory begin printed"
     [ -d "$BACKUP" ] || fail 1 "$BACKUP is not a directory; run begin first"
     BACKUP=$(cd -P -- "$BACKUP" && pwd -P) || fail 1 "cannot enter $BACKUP"
+}
+
+# plane_present: the user-scope MCP server named plane exists.
+plane_present() {
+    [ -f "$CLAUDE_JSON" ] && jq -e '.mcpServers.plane? != null' "$CLAUDE_JSON" >/dev/null 2>&1
 }
 
 print_result() { jq -nc --arg p "$1" --argjson c "$2" '{path: $p, changed: $c}'; }
@@ -451,9 +455,7 @@ cmd_plane() {
     need_backup
     [ -n "$(plugin_field handoff installPath)" ] ||
         fail 1 "handoff is not installed for the user in $PLUGINS_FILE; nothing written"
-    if [ -f "$CLAUDE_JSON" ] && jq -e '.mcpServers.plane? != null' "$CLAUDE_JSON" >/dev/null 2>&1; then
-        present=true
-    fi
+    plane_present && present=true
     if [ "$present" = true ] && [ "$REPLACE" != 1 ]; then
         fail 3 "an MCP server named plane exists already; rerun with --replace to replace it"
     fi
