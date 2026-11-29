@@ -25,7 +25,10 @@ each pinned to a tag or commit.
 ```text
 /plugin marketplace add nemesis398/galdr
 /plugin install <name>@galdr
+/galdr:setup
 ```
+
+`/galdr:setup` asks for the config of the installed plugins, wires the status line and, for handoff, adds the Plane server. It needs `jq`.
 
 ## Configuration
 

@@ -164,6 +164,19 @@ file stays outside it:
 writes the same file when a search fails, and that is how a failed search
 lets WebSearch through for the next minute.
 
+## Setup
+
+`/galdr:setup` is a skill you run by hand after installing, and again after an
+update that adds keys. It surveys the machine, then asks which parts to set up:
+the config files of galdr, handoff, journal and ai-memory (the questions come
+from each installed leaf's `config.example.json`), the status line in
+`settings.json`, and the Plane MCP server for handoff. It writes through
+`setup/setup.sh`, which needs only `jq` and runs under macOS's `/bin/bash` 3.2.
+Every file it changes is copied first to
+`${XDG_STATE_HOME:-~/.local/state}/galdr/setup-backup-<UTC timestamp>/`. It never
+asks for a secret: the Plane token stays the variable `PLANE_API_TOKEN`. A file
+that links into the Nix store is left alone. Restart Claude Code afterwards.
+
 ## Tests
 
 Each script has a test beside it, run with bash and no arguments:

@@ -58,7 +58,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install bash and jq
         run: brew install bash jq
-      - name: Run the hook tests under Homebrew bash
+      - name: Run the hook and setup tests under Homebrew bash
         run: |
           export PATH="$(brew --prefix)/bin:$PATH"
           bash --version | head -n1
@@ -67,9 +67,22 @@ jobs:
           # Every test file runs, and the step fails after the last one if
           # any failed, so one red file does not hide the others.
           failed=()
-          for t in plugins/galdr/hooks/tests/*.test.sh; do
+          for t in plugins/galdr/hooks/tests/*.test.sh plugins/galdr/setup/tests/*.test.sh; do
             [ -f "$t" ] || continue
             bash "$t" || failed+=("$t")
+          done
+          if ((${#failed[@]})); then
+            printf '::error::failed: %s\n' "${failed[@]}"
+            exit 1
+          fi
+      - name: Run the setup tests with the stock bash 3.2
+        run: |
+          export PATH="$(brew --prefix)/bin:$PATH"
+          /bin/bash --version | head -n1
+          failed=()
+          for t in plugins/galdr/setup/tests/*.test.sh; do
+            [ -f "$t" ] || continue
+            SETUP_BASH=/bin/bash bash "$t" || failed+=("$t")
           done
           if ((${#failed[@]})); then
             printf '::error::failed: %s\n' "${failed[@]}"

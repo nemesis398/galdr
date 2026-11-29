@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 - 2026-11-29
+
+- `galdr` 0.6.0: `/galdr:setup`, a skill you run by hand, sets up the machine: the config files of galdr, handoff, journal and ai-memory, the status line and handoff's Plane MCP server. `setup/setup.sh` does the writes with `jq` alone, under macOS's `/bin/bash` 3.2, with a backup of every file it changes. A `SessionStart` hook keeps a version-free link to the status line, so an update no longer breaks it. `config.example.json` lists galdr's keys.
+
 ## 0.5.0 - 2026-11-26
 
 - `galdr` 0.5.0: the status line leads line 1 with the host tag, before the model, on every machine, and line 2 no longer carries it. The tag still prints when stdin is empty or garbage or jq is missing. The config key `statusline.quietHosts` is retired: the script does not read it, and a config that still has it is ignored.
