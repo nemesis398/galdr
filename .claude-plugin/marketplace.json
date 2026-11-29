@@ -31,12 +31,12 @@
     },
     {
       "name": "handoff",
-      "source": {"source": "github", "repo": "nemesis398/handoff", "ref": "v0.1.1"},
+      "source": {"source": "github", "repo": "nemesis398/handoff", "ref": "v0.2.0"},
       "description": "Session handoffs: the goal as a parent work item, the next steps as sub-items, the state as one comment."
     },
     {
       "name": "journal",
-      "source": {"source": "github", "repo": "nemesis398/journal", "ref": "v0.3.0"},
+      "source": {"source": "github", "repo": "nemesis398/journal", "ref": "v0.4.0"},
       "description": "Session notes: the noteworthy work of a session, under fixed sections."
     },
     {

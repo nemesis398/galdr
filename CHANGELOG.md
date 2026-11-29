@@ -3,6 +3,7 @@
 ## 0.6.0 - 2026-11-29
 
 - `galdr` 0.6.0: `/galdr:setup`, a skill you run by hand, sets up the machine: the config files of galdr, handoff, journal and ai-memory, the status line and handoff's Plane MCP server. `setup/setup.sh` does the writes with `jq` alone, under macOS's `/bin/bash` 3.2, with a backup of every file it changes. A `SessionStart` hook keeps a version-free link to the status line, so an update no longer breaks it. `config.example.json` lists galdr's keys.
+- The marketplace moves `handoff` to `v0.2.0` and `journal` to `v0.4.0`, which ship the `config.example.json` that `/galdr:setup` asks from.
 
 ## 0.5.0 - 2026-11-26
 
