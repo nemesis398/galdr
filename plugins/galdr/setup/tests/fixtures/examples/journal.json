@@ -1,0 +1,8 @@
+{
+  "user": { "name": "Alice" },
+  "vault": { "root": "/path/to/vault", "area": "AI", "commit": "notes-commit" },
+  "journal": {
+    "dailyNote": true,
+    "languageRule": "English for tooling, the user's own language for prose."
+  }
+}

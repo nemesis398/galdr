@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# A fake claude for setup.test.sh: appends its arguments, joined by spaces,
+# as one line to CLAUDE_LOG and exits 0. The test copies it with the shebang
+# of the bash that runs the tests.
+printf '%s\n' "$*" >>"$CLAUDE_LOG"

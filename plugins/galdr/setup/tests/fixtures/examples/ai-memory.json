@@ -1,0 +1,5 @@
+{
+  "user": { "name": "Alice" },
+  "vault": { "root": "/path/to/vault", "area": "AI" },
+  "memory": { "domains": { "homelab": ["docker", "caddy"], "git": ["git", "rebase"] } }
+}

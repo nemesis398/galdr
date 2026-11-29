@@ -1,0 +1,24 @@
+{
+  "version": 2,
+  "plugins": {
+    "galdr@galdr": [
+      { "scope": "user", "installPath": "@CACHE@/galdr/galdr/0.6.0", "version": "0.6.0" }
+    ],
+    "conscience@galdr": [
+      { "scope": "user", "installPath": "@CACHE@/galdr/conscience/0.1.0", "version": "0.1.0" }
+    ],
+    "handoff@galdr": [
+      { "scope": "project", "projectPath": "/path/to/project", "installPath": "@CACHE@/galdr/handoff/0.1.0", "version": "0.1.0" },
+      { "scope": "user", "installPath": "@CACHE@/galdr/handoff/0.2.0", "version": "0.2.0" }
+    ],
+    "journal@galdr": [
+      { "scope": "user", "installPath": "@CACHE@/galdr/journal/0.4.0", "version": "0.4.0" }
+    ],
+    "ai-memory@elsewhere": [
+      { "scope": "user", "installPath": "@CACHE@/elsewhere/ai-memory/0.2.1", "version": "0.2.1" }
+    ],
+    "ai-memory@galdr": [
+      { "scope": "project", "projectPath": "/path/to/project", "installPath": "@CACHE@/galdr/ai-memory/0.2.1", "version": "0.2.1" }
+    ]
+  }
+}
