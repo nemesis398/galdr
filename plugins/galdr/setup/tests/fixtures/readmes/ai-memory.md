@@ -7,4 +7,4 @@
 | `user.name` | string | `remember.sh` | the notes name no author |
 | `vault.root` | string, an absolute path | every hook | nothing is read or written |
 | `vault.area` | string, a folder | every hook | `AI` |
-| `memory.domains` | object, a domain to its `keywords` | `inject.sh` | no domain is matched |
+| `memory.domains` | object, a list of keywords per domain | `inject.sh` | no domain is matched |

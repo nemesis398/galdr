@@ -1,6 +1,6 @@
 # galdr: hooks and status line
 
-The `galdr` plugin holds eight Claude Code hooks and a status line. Install it
+The `galdr` plugin holds nine Claude Code hooks and a status line. Install it
 from the galdr marketplace:
 
 ```text

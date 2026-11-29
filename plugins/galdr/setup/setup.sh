@@ -243,11 +243,23 @@ write_config() {
 
 # --- commands --------------------------------------------------------------
 
-# statusline_now: SL_CMD (the command or nothing) and SL_OWNER of settings.json.
+# statusline_now: SL_CMD (the command or nothing) and SL_OWNER of
+# settings.json, and SL_STATE of the file itself (ok, missing, unparseable or
+# nix).
 statusline_now() {
-    SL_CMD="" SL_OWNER=none
+    SL_CMD="" SL_OWNER=none SL_STATE=ok
+    resolve "$SETTINGS"
+    case $? in
+        0) [ -e "$RESOLVED" ] || SL_STATE=missing ;;
+        5) SL_STATE=nix ;;
+        *) SL_STATE=unparseable ;;
+    esac
     [ -e "$SETTINGS" ] || return 0
-    if ! json_ok "$SETTINGS"; then SL_OWNER=foreign; return 0; fi
+    if ! json_ok "$SETTINGS"; then
+        SL_OWNER=foreign
+        [ "$SL_STATE" = nix ] || SL_STATE=unparseable
+        return 0
+    fi
     jq -e '.statusLine != null' "$SETTINGS" >/dev/null 2>&1 || return 0
     SL_CMD=$(jq -r '.statusLine.command? | strings' "$SETTINGS" 2>/dev/null)
     if is_galdr_command "$SL_CMD"; then SL_OWNER=galdr; else SL_OWNER=foreign; fi
@@ -320,10 +332,10 @@ cmd_survey() {
     srv=absent; plane_present && srv=present
     cop=false; command -v claude >/dev/null 2>&1 && cop=true
     jq -nc --argjson plugins "$plugins" --argjson configs "$configs" --arg pp "$prose" \
-        --argjson pe "$pe" --arg sc "$SL_CMD" --arg so "$SL_OWNER" --argjson hi "$hi" \
+        --argjson pe "$pe" --arg sc "$SL_CMD" --arg so "$SL_OWNER" --arg ss "$SL_STATE" --argjson hi "$hi" \
         --arg srv "$srv" --argjson cop "$cop" '
         {plugins: $plugins, configs: $configs, prose: {path: $pp, exists: $pe},
-         statusLine: {command: (if $sc == "" then null else $sc end), owner: $so},
+         statusLine: {command: (if $sc == "" then null else $sc end), owner: $so, state: $ss},
          plane: {handoffInstalled: $hi, server: $srv}, claudeOnPath: $cop}'
 }
 
@@ -466,7 +478,8 @@ cmd_plane() {
     server=$(jq -nc --arg u "$url" --arg s "$slug" \
         '{type: "http", url: $u, headers: {Authorization: "Bearer ${PLANE_API_TOKEN}", "x-workspace-slug": $s}}')
     if ! command -v claude >/dev/null 2>&1; then
-        printf 'setup: claude is not on the PATH; plane.mcpUrl is written, run the command on stdout to add the server\n' >&2
+        printf 'setup: claude is not on the PATH; plane.mcpUrl is written, run the commands on stdout to add the server\n' >&2
+        [ "$present" = true ] && printf 'claude mcp remove -s user plane\n'
         printf "claude mcp add-json -s user plane '%s'\n" "$server"
         exit 4
     fi

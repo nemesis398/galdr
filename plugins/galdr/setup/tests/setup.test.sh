@@ -143,7 +143,7 @@ check "survey-clean-home: each leaf with values is missing at its default path" 
 check "survey-clean-home: example is the installed config.example.json, null when not installed" \
     '[[ $(j .configs.journal.example) == "$CACHE/galdr/journal/0.4.0/config.example.json" && $(j ".configs[\"ai-memory\"].example") == null ]]'
 check "survey-clean-home: no prose config, no statusLine, no Plane server, claude on PATH" \
-    '[[ $(j .prose.path) == "$(conf prose)" && $(j .prose.exists) == false && $(j .statusLine.command) == null && $(j .statusLine.owner) == none && $(j .plane.handoffInstalled) == true && $(j .plane.server) == absent && $(j .claudeOnPath) == true ]]'
+    '[[ $(j .prose.path) == "$(conf prose)" && $(j .prose.exists) == false && $(j .statusLine.command) == null && $(j .statusLine.owner) == none && $(j .statusLine.state) == missing && $(j .plane.handoffInstalled) == true && $(j .plane.server) == absent && $(j .claudeOnPath) == true ]]'
 rm -f "$CFG/plugins/installed_plugins.json"
 run PATH="$SYS" -- survey
 check "survey-clean-home: no plugins file: no plugins, no examples, claude not on PATH" \
@@ -160,7 +160,7 @@ run -- survey
 check "survey-configured: ok, unparseable (also a non-object) and missing" \
     '[[ $rc == 0 && $(j .configs.galdr.state) == ok && $(j .configs.handoff.state) == unparseable && $(j .configs.journal.state) == unparseable && $(j ".configs[\"ai-memory\"].state") == missing ]]'
 check "survey-configured: prose exists, the link statusLine is galdr's, the server is present" \
-    '[[ $(j .prose.exists) == true && $(j .statusLine.command) == "bash $LINK" && $(j .statusLine.owner) == galdr && $(j .plane.server) == present ]]'
+    '[[ $(j .prose.exists) == true && $(j .statusLine.command) == "bash $LINK" && $(j .statusLine.owner) == galdr && $(j .statusLine.state) == ok && $(j .plane.server) == present ]]'
 mv "$CFG" "$C/cfgdir"
 run CLAUDE_CONFIG_DIR="$C/cfgdir" -- survey
 check "survey-configured: CLAUDE_CONFIG_DIR moves settings.json and the plugins file" \
@@ -252,14 +252,17 @@ PF=$CFG/plugins/installed_plugins.json
 jq '.plugins["ai-memory@galdr"][0] |= (.scope = "user" | del(.projectPath))' "$PF" >"$C/pf" && mv "$C/pf" "$PF"
 put "$(conf ai-memory)" '{"user":{"name":"Alice"}}'
 cp "$(conf ai-memory)" "$C/orig"
-answers '{"memory":{"domainz":{"a":{"keywords":["b"]}}}}'
+answers '{"memory":{"domainz":{"a":["b"]}}}'
 run -- config ai-memory "$C/answers.json" --backup "$B"
 check "config-typo-under-single-key-parent: memory.domainz: exit 2, the file unchanged" \
     '[[ $rc == 2 && $err == *memory.domainz* ]] && same "$(conf ai-memory)" "$C/orig"'
-answers '{"memory":{"domains":{"rust":{"keywords":["cargo"]}}}}'
+answers '{"memory":{"domains":{"rust":["cargo"]}}}'
 run -- config ai-memory "$C/answers.json" --backup "$B"
 check "config-typo-under-single-key-parent: a new domain under memory.domains is written" \
-    '[[ $rc == 0 && $(jq -c ".memory.domains.rust.keywords" "$(conf ai-memory)") == "[\"cargo\"]" ]]'
+    '[[ $rc == 0 && $(jq -c ".memory.domains.rust" "$(conf ai-memory)") == "[\"cargo\"]" ]]'
+check "config-typo-under-single-key-parent: the fixture maps each domain to a list, as ai-memory's example does" \
+    'jq -e "[.memory.domains[] | type] | length > 0 and all(. == \"array\")" "$FIX/examples/ai-memory.json" >/dev/null'
+
 
 fresh
 begin
@@ -365,6 +368,8 @@ fresh
 begin
 put "$(SETTINGS)" '{"theme": "dark",}'
 cp "$(SETTINGS)" "$C/orig"
+run -- survey
+check "survey-settings-unparseable: state unparseable, nothing on stderr" '[[ $rc == 0 && -z $err && $(j .statusLine.state) == unparseable ]]'
 run -- statusline --backup "$B" --replace
 check "statusline-settings-unparseable: exit 1, one line, settings.json byte for byte" \
     '[[ $rc == 1 && -z $out && $(lines "$err") == 1 ]] && same "$(SETTINGS)" "$C/orig"'
@@ -434,6 +439,15 @@ check "plane-no-claude: exit 4, plane.mcpUrl written anyway" '[[ $rc == 4 && $(j
 check "plane-no-claude: stdout is the add-json command, which runs as is" \
     '[[ $(lines "$out") == 1 && $out == "claude mcp add-json -s user plane "* ]] && (cd "$C" && env -i PATH="$STUBS:$SYS" CLAUDE_LOG="$C/claude.log" PLANE_API_TOKEN=tok-x bash -c "$out") && server_ok 1'
 
+fresh
+begin
+put "$H/.claude.json" '{"mcpServers":{"plane":{"type":"http","url":"https://old.example.org/mcp"}}}'
+run PATH="$SYS" -- plane https://plane.example.org/mcp my-ws --backup "$B" --replace
+check "plane-replace-no-claude: exit 4, the remove command on the line before the add-json command" \
+    '[[ $rc == 4 && $(lines "$out") == 2 && $(sed -n 1p <<<"$out") == "claude mcp remove -s user plane" && $(sed -n 2p <<<"$out") == "claude mcp add-json -s user plane "* ]]'
+check "plane-replace-no-claude: both lines run as is, in order" \
+    '(cd "$C" && env -i PATH="$STUBS:$SYS" CLAUDE_LOG="$C/claude.log" PLANE_API_TOKEN=tok-x bash -c "$out") && [[ $(logged 1) == "mcp remove -s user plane" ]] && server_ok 2'
+
 # --- Nix -------------------------------------------------------------------
 
 fresh
@@ -453,6 +467,9 @@ run GALDR_SETUP_NIX_STORE="$STORE" -- survey
 check "nix-link-skipped: survey says nix" '[[ $(j .configs.journal.state) == nix ]]'
 put "$STORE/def-settings.json" '{"theme":"dark"}'
 ln -s "$STORE/def-settings.json" "$(SETTINGS)"
+run GALDR_SETUP_NIX_STORE="$STORE" -- statusline --backup "$B" --replace
+run GALDR_SETUP_NIX_STORE="$STORE" -- survey
+check "survey-settings-nix: a settings.json linked into the store has state nix" '[[ $rc == 0 && $(j .statusLine.state) == nix ]]'
 run GALDR_SETUP_NIX_STORE="$STORE" -- statusline --backup "$B" --replace
 check "nix-link-skipped: settings.json linked into the store: exit 5, untouched" \
     '[[ $rc == 5 && $(readlink "$(SETTINGS)") == "$STORE/def-settings.json" ]] && jeq "$STORE/def-settings.json" "{\"theme\":\"dark\"}"'

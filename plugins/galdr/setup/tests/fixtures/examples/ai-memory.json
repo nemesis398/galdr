@@ -3,8 +3,8 @@
   "vault": { "root": "/path/to/vault", "area": "AI" },
   "memory": {
     "domains": {
-      "homelab": { "keywords": ["docker", "caddy"] },
-      "git": { "keywords": ["git", "rebase"] }
+      "homelab": ["docker", "caddy"],
+      "git": ["git", "rebase"]
     }
   }
 }
