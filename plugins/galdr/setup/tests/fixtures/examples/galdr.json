@@ -1,3 +1,7 @@
 {
-  "web": { "searxngUrl": "https://search.example.org" }
+  "web": { "searxngUrl": "https://search.example.org" },
+  "statusline": {
+    "sshHosts": { "forgejo": "git.example.org", "github": "github.com" },
+    "requiredEnv": ["EXAMPLE_API_TOKEN"]
+  }
 }

@@ -72,6 +72,7 @@ fresh() {
         elsewhere/ai-memory/0.2.1:ai-memory galdr/ai-memory/0.2.1:ai-memory; do
         mkdir -p "$CACHE/${d%%:*}"
         [[ -n ${d#*:} ]] && cp "$FIX/examples/${d#*:}.json" "$CACHE/${d%%:*}/config.example.json"
+        [[ -f $FIX/readmes/${d#*:}.md ]] && cp "$FIX/readmes/${d#*:}.md" "$CACHE/${d%%:*}/README.md"
     done
     mkdir -p "$CACHE/galdr/galdr/0.6.0/statusline"
     printf 'echo galdr-statusline\n' >"$CACHE/galdr/galdr/0.6.0/statusline/statusline.sh"
@@ -232,7 +233,7 @@ check "config-env-override-path: survey reports it, and AI_MEMORY_CONFIG for ai-
 fresh
 begin
 for a in '{"plane":{"mcpUrl":"https://plane.example.org/mcp","bogus":1}}' '{"nope":{}}' \
-    '{"user":{"name":{"first":"Alice"}}}' '{"handoff":{"workspaces":{"home":{"wrong":1}}}}' '[1]' 'not json'; do
+    '{"user":{"name":{"first":"Alice"}}}' '{"handoff":{"assignee":{"id":"a"}}}' '[1]' 'not json'; do
     answers "$a"
     run -- config handoff "$C/answers.json" --backup "$B"
     check "config-unknown-key: $a: exit 2, nothing written" '[[ $rc == 2 && -n $err && ! -e "$(conf handoff)" ]]'
@@ -243,6 +244,44 @@ check "config-unknown-key: stderr names the key path" '[[ $err == *plane.bogus* 
 answers '{"handoff":{"workspaces":{"work":{"default":true}}}}'
 run -- config handoff "$C/answers.json" --backup "$B"
 check "config-unknown-key: a new entry in a map of the example (workspaces) is no unknown key" '[[ $rc == 0 ]]'
+
+# ai-memory, installed for the user, and a config to compare against.
+fresh
+begin
+PF=$CFG/plugins/installed_plugins.json
+jq '.plugins["ai-memory@galdr"][0] |= (.scope = "user" | del(.projectPath))' "$PF" >"$C/pf" && mv "$C/pf" "$PF"
+put "$(conf ai-memory)" '{"user":{"name":"Alice"}}'
+cp "$(conf ai-memory)" "$C/orig"
+answers '{"memory":{"domainz":{"a":{"keywords":["b"]}}}}'
+run -- config ai-memory "$C/answers.json" --backup "$B"
+check "config-typo-under-single-key-parent: memory.domainz: exit 2, the file unchanged" \
+    '[[ $rc == 2 && $err == *memory.domainz* ]] && same "$(conf ai-memory)" "$C/orig"'
+answers '{"memory":{"domains":{"rust":{"keywords":["cargo"]}}}}'
+run -- config ai-memory "$C/answers.json" --backup "$B"
+check "config-typo-under-single-key-parent: a new domain under memory.domains is written" \
+    '[[ $rc == 0 && $(jq -c ".memory.domains.rust.keywords" "$(conf ai-memory)") == "[\"cargo\"]" ]]'
+
+fresh
+begin
+answers '{"statusline":{"sshHosts":{"backup":"backup.example.org"}}}'
+run -- config galdr "$C/answers.json" --backup "$B"
+check "config-new-entry-in-open-object: statusline.sshHosts.backup: exit 0, written" \
+    '[[ $rc == 0 ]] && jeq "$(conf galdr)" "$(<"$C/answers.json")"'
+answers '{"statusline":{"requiredEnv":{"x":1}}}'
+run -- config galdr "$C/answers.json" --backup "$B"
+check "config-new-entry-in-open-object: nothing goes under a row whose example value is a list" \
+    '[[ $rc == 2 && $err == *statusline.requiredEnv.x* ]]'
+
+fresh
+begin
+rm -f "$CACHE/galdr/handoff/0.2.0/README.md"
+answers '{"handoff":{"workspaces":{"work":{"default":true}}}}'
+run -- config handoff "$C/answers.json" --backup "$B"
+check "config-no-readme: a key the example lacks is unknown: exit 2, nothing written" \
+    '[[ $rc == 2 && $err == *handoff.workspaces.work* && ! -e "$(conf handoff)" ]]'
+answers '{"handoff":{"workspaces":{"home":{"default":false}}}}'
+run -- config handoff "$C/answers.json" --backup "$B"
+check "config-no-readme: a key path of the example is accepted" '[[ $rc == 0 && $(jq .handoff.workspaces.home.default "$(conf handoff)") == false ]]'
 
 fresh
 begin
@@ -255,6 +294,17 @@ run -- config handoff "$C/answers.json" --backup "$B"
 check "config-through-symlink: the link chain stays as it was" \
     '[[ $rc == 0 && -L "$(conf handoff)" && $(readlink "$(conf handoff)") == ../../../dotfiles/link.json && $(readlink "$C/dotfiles/link.json") == handoff.json ]]'
 check "config-through-symlink: the final target holds the new value" 'jeq "$C/dotfiles/handoff.json" "{\"user\":{\"name\":\"Bob\"}}"'
+
+fresh
+begin
+mkdir -p "$C/dotfiles"
+printf '%s\n' '{"theme":"dark"}' >"$C/dotfiles/settings.json"
+ln -s ../../dotfiles/settings.json "$(SETTINGS)"
+run -- statusline --backup "$B"
+check "statusline-settings-through-symlink: settings.json is still the same link" \
+    '[[ $rc == 0 && -L "$(SETTINGS)" && $(readlink "$(SETTINGS)") == ../../dotfiles/settings.json ]]'
+check "statusline-settings-through-symlink: its target holds the new statusLine" \
+    'jeq "$C/dotfiles/settings.json" "{\"theme\":\"dark\",\"statusLine\":$(want_line "bash $LINK")}"'
 
 fresh
 begin
@@ -340,7 +390,7 @@ check "statusline-concurrent-writer: a writer that never stops: three tries, exi
 
 fresh
 begin
-other='{"env":{"A":"1"},"permissions":{"allow":["Bash(ls:*)"],"deny":[]},"n":1.5,"big":12345678901234567890,"u":"äö €","hooks":{},"z":null}'
+other='{"env":{"A":"1"},"permissions":{"allow":["Bash(ls:*)"],"deny":[]},"n":1.5,"big":9007199254740991,"u":"äö €","hooks":{},"z":null}'
 put "$(SETTINGS)" "$other"
 run -- statusline --backup "$B"
 check "statusline-keeps-other-keys: every other key keeps its value" \

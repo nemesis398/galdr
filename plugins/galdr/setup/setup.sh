@@ -352,28 +352,38 @@ need_backup() {
 print_result() { jq -nc --arg p "$1" --argjson c "$2" '{path: $p, changed: $c}'; }
 
 cmd_config() {
-    local leaf=$1 answers=$2 example badkeys
+    local leaf=$1 answers=$2 example badkeys readme rows
     is_leaf "$leaf" || usage "$leaf is not a leaf with values (one of: $LEAVES)"
     need_backup
     { [ -f "$answers" ] && json_ok "$answers"; } || usage "$answers is not a file with one JSON object"
     example=$(example_of "$leaf")
     [ -n "$example" ] || fail 1 "$leaf is not installed for the user, so there is no config.example.json to check against; nothing written"
-    # A key the example lacks is an error, except a new entry in a map: an
-    # object below the top whose values are all objects or all lists, such as
-    # handoff.workspaces or memory.domains.
-    badkeys=$(jq -rn --slurpfile a "$answers" --slurpfile e "$example" '
-        def ismap: type == "object" and length > 0
-            and ([.[] | type] | unique | . == ["object"] or . == ["array"]);
-        def bad($e; $root):
-            . as $x | keys_unsorted[] as $k
-            | if ($e | type) == "object" and ($e | has($k)) then
-                  if ($x[$k] | type) == "object" then
-                      if ($e[$k] | type) == "object" then ($x[$k] | bad($e[$k]; false) | [$k] + .)
-                      else [$k] end
-                  else empty end
-              elif ($root | not) and ($e | ismap) then empty
-              else [$k] end;
-        [$a[0] | bad($e[0]; true) | join(".")] | unique | join(", ")') ||
+    # A key path the example lacks is an error, except one strictly under an
+    # open key: a key path with a row "| `K` |" in the README.md beside the
+    # example and an object as its value in the example, such as
+    # handoff.workspaces or statusline.sshHosts. Without a README, no key is open.
+    readme=${example%/*}/README.md
+    rows='[]'
+    if [ -f "$readme" ]; then
+        # shellcheck disable=SC2016 # the backticks are the README's
+        rows=$(jq -Rnc '[inputs | select(startswith("| `")) | .[3:]
+            | index("` |") as $i | select($i != null) | .[:$i]]' "$readme") ||
+            fail 1 "cannot read $readme"
+    fi
+    badkeys=$(jq -rn --slurpfile a "$answers" --slurpfile e "$example" --argjson rows "$rows" '
+        $e[0] as $ex
+        | [$ex | paths | select(all(.[]; type == "string"))] as $known
+        | [$known[] | . as $p
+            | select(any($rows[]; . == ($p | join(".")))
+                and ($ex | getpath($p) | type) == "object")] as $open
+        | def under($q): any($open[]; length < ($q | length) and . == $q[:length]);
+          def bad($p):
+            . as $x | keys_unsorted[] as $k | ($p + [$k]) as $q
+            | if under($q) then empty
+              elif any($known[]; . == $q) then
+                  (if ($x[$k] | type) == "object" then $x[$k] | bad($q) else empty end)
+              else $q end;
+        [$a[0] | bad([]) | join(".")] | unique | join(", ")') ||
         fail 1 "cannot read $example"
     [ -z "$badkeys" ] || usage "$leaf: $example has no key $badkeys; nothing written"
     write_config "$leaf" "$answers"
