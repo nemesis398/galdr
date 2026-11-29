@@ -1,0 +1,19 @@
+{
+  "web": { "searxngUrl": "https://search.example.org" },
+  "nextcloud": { "root": "/path/to/Nextcloud" },
+  "vault": {
+    "root": "/path/to/Nextcloud/vault",
+    "rule": "Delete a note only with the vault's own tool, never with rm."
+  },
+  "netbird": {
+    "managementUrl": "https://netbird.example.org:443",
+    "whenDown": "While the mesh is down, the deploy server refuses every request."
+  },
+  "plans": { "dir": "/path/to/Nextcloud/vault/plans" },
+  "statusline": {
+    "sshHosts": { "forgejo": "git.example.org", "github": "github.com" },
+    "requiredEnv": ["EXAMPLE_API_TOKEN"],
+    "requiredEnvHint": "load the env file",
+    "tmp": { "path": "/tmp", "shareBytes": 10737418240 }
+  }
+}

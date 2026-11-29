@@ -1,6 +1,6 @@
 # galdr: hooks and status line
 
-The `galdr` plugin holds seven Claude Code hooks and a status line. Install it
+The `galdr` plugin holds eight Claude Code hooks and a status line. Install it
 from the galdr marketplace:
 
 ```text
@@ -22,6 +22,7 @@ a space in its path works.
 | SessionStart | `prune-claude-tmp` | 30 s | deletes the `/tmp/claude-<uid>` folders of sessions that have ended |
 | SessionStart | `session-preflight` | 10 s | warns of Nextcloud conflicted copies and a NetBird mesh that is or goes down |
 | SessionStart | `ssh-sockets` | 10 s | caches the control socket path of each SSH host in `statusline.sshHosts`, for the status line |
+| SessionStart | `statusline-link` | 5 s | keeps a link at a fixed path to the running version's status line |
 | PreToolUse, matcher `WebSearch` | `web-route` | 5 s | sends WebSearch to `searx` while SearXNG answers |
 | PostToolUse, matcher `Edit\|Write` | `plan-track` | 5 s | records the plan file a session edits, for the status line |
 | WorktreeCreate | `worktree-create` | 600 s | creates and provisions the worktree: ignored files, dependencies, the repository's setup |
@@ -32,8 +33,9 @@ Each script's header says why it exists and what it does in each case.
 `jq`, `curl`, `git`, `netbird`, `ssh`, `pnpm`, `npm` and `uv` come from your PATH.
 The hooks run on Linux and on macOS, where they need Homebrew's bash 4.4 or
 newer first in PATH; Homebrew's `coreutils` is optional. Under macOS's own
-bash 3.2 each hook exits at once without a word, except `worktree-create`
-and `worktree-remove`, which fail naming the bash they need. `prune-claude-tmp` prunes only
+bash 3.2 each hook exits at once without a word, except `statusline-link`,
+which runs there too, and `worktree-create` and `worktree-remove`, which
+fail naming the bash they need. `prune-claude-tmp` prunes only
 where `/proc` is, so on macOS it does nothing.
 `searx` is an optional command-line client for a SearXNG instance (ravnix ships
 one as packages/searx). A hook whose tool is missing stays silent, except
@@ -47,24 +49,30 @@ when you install the plugin, or each hook runs twice.
 
 ## The status line
 
-A plugin cannot set the `statusLine` setting, so you wire it yourself. Point
-the command at `statusline/statusline.sh` in the plugin's install directory,
-`~/.claude/plugins/cache/galdr/galdr/<version>/`, and make the script the whole command, so
-the shell execs it and the script sees the `claude` process as its parent:
+A plugin cannot set the `statusLine` setting, so you wire it yourself, or
+`/galdr:setup` does it for you. The install directory,
+`~/.claude/plugins/cache/galdr/galdr/<version>/`, carries the plugin's
+version, so a command that names it goes blank without an error after an
+update. The `statusline-link` hook keeps a symbolic link at a fixed path
+instead: at every session start it points
+`${XDG_STATE_HOME:-~/.local/state}/galdr/statusline.sh` at
+`statusline/statusline.sh` of the running version, and renews the link when
+it is missing, dangling or points elsewhere. Point the command at that link,
+with the path written out, because Claude Code does not expand `~` there,
+and make the script the whole command, so the shell execs it and the script
+sees the `claude` process as its parent:
 
 ```json
 "statusLine": {
   "type": "command",
-  "command": "bash /path/to/galdr/statusline/statusline.sh",
+  "command": "bash /home/alice/.local/state/galdr/statusline.sh",
   "padding": 0,
   "refreshInterval": 60
 }
 ```
 
-The install directory carries the plugin's version, so the path changes with
-an update. A stale path blanks the status line without an
-error. A symbolic link at a fixed path, renewed after an update, keeps the
-setting stable.
+The link exists after the first session with the plugin installed, or after
+`/galdr:setup`, which makes it at once.
 
 The status line prints two lines, each part only when its data exists, and
 a line with no part is not printed. Line 1 starts with the host tag on every
@@ -137,26 +145,10 @@ part off and fails in no other way.
 | `statusline.tmp.path` | string, an absolute path | `statusline.sh` | `/tmp` |
 | `statusline.tmp.shareBytes` | number of bytes | `statusline.sh` | the size of the filesystem |
 
-For example:
-
-```json
-{
-  "web": { "searxngUrl": "https://search.example.org" },
-  "nextcloud": { "root": "/home/alice/Nextcloud" },
-  "vault": {
-    "root": "/home/alice/Nextcloud/Notes",
-    "rule": "Delete a note only with the vault's own tool, never with rm."
-  },
-  "netbird": {
-    "managementUrl": "https://netbird.example.org:443",
-    "whenDown": "While the mesh is down, the deploy server refuses every request."
-  },
-  "statusline": {
-    "sshHosts": { "forgejo": "git.example.org", "github": "github.com" }
-  },
-  "plans": { "dir": "/home/alice/Nextcloud/Notes/plans" }
-}
-```
+`config.example.json` beside this README shows the shape, with every key
+of the table but the retired one set to a stand-in value, and `/galdr:setup`
+reads it for its questions. Copy it and change the values, or let
+`/galdr:setup` write the file.
 
 ## State
 
@@ -164,7 +156,8 @@ The logs go under `${XDG_STATE_HOME:-~/.local/state}/galdr/`:
 `prune-claude-tmp.log` and `worktree-hooks.log`. `plan-track` writes one
 file per session to `galdr/plan/<session id>`, holding the plan's path, and
 deletes the ones older than 30 days. `ssh-sockets` writes
-`galdr/ssh-sockets`, one `<label>\t<socket path>` line per watched host. One
+`galdr/ssh-sockets`, one `<label>\t<socket path>` line per watched host.
+`statusline-link` keeps the link `galdr/statusline.sh` there. One
 file stays outside it:
 `web-route` caches whether SearXNG answers in
 `${XDG_STATE_HOME:-~/.local/state}/web-route/reachable`, because `searx`
