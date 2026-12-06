@@ -109,7 +109,8 @@
 # Claude Code reruns this after every assistant message, shows it only on
 # exit 0, and cancels a run the next refresh overtakes. So it starts no
 # process but that one jq and the df above (at most every 300 s while the
-# galdr state directory exists, else on every run), and always exits 0.
+# galdr state directory exists and jq gave a clock, else on every run), and
+# always exits 0.
 # NO_COLOR (set and not empty) turns the colors off. No set -e or -u: the host must print whatever fails.
 # It runs under Bash 3.2 (macOS /bin/bash): no mapfile, no printf %(...)T, no
 # associative arrays; the clock comes from the jq call (now), not from bash.

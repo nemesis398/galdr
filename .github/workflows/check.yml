@@ -58,7 +58,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install bash and jq
         run: brew install bash jq
-      - name: Run the hook and setup tests under Homebrew bash
+      - name: Run the hook, setup and status line tests under Homebrew bash
         run: |
           export PATH="$(brew --prefix)/bin:$PATH"
           bash --version | head -n1

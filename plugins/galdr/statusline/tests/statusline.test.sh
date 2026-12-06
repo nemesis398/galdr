@@ -80,19 +80,34 @@ TAG=$'\e[7;95m' YELLOW=$'\e[33m' RED=$'\e[1;31m' RESET=$'\e[0m'
 # given pairs as its whole environment, and sets ERR and RC. A later PATH=,
 # TZ= or GALDR_CONFIG= overrides the default. PARENT_KIND, when
 # set, goes into the parent's environment only, which is where Claude Code
-# leaves CLAUDE_CODE_SESSION_KIND, as do the NAME=value pairs of PARENT_EXTRA. TZDIR passes through when it is set, as
-# in the Nix build sandbox, which has no /usr/share/zoneinfo. PARENT_PRE,
-# when set, names a file the parent sources first: its $$ is the script's
-# $PPID, so it can lay out a fake /proc entry for the parent.
+# leaves CLAUDE_CODE_SESSION_KIND, as do the NAME=value pairs of PARENT_EXTRA.
+# TZDIR passes through when it is set, as in the Nix build sandbox, which has
+# no /usr/share/zoneinfo. The script reads the parent's environment from
+# GALDR_PROC/$PPID/environ, so no case depends on the real /proc (macOS has
+# none): unless a case passes its own GALDR_PROC= or a PARENT_PRE, the parent
+# writes its real environment, NUL-separated, into a fake proc root under
+# $ROOT/pp. PARENT_PRE, when set, names a file the parent sources instead: its
+# $$ is the script's $PPID, so it can lay out its own fake /proc entry.
 run_sl() {
-    local input=$1
+    local input=$1 a own_proc=""
+    for a in "${@:2}"; do [[ $a == GALDR_PROC=* ]] && own_proc=1; done
     shift
     printf '%s' "$input" >"$ROOT/in"
+    local pp=$ROOT/pp
+    if [[ -n ${PARENT_PRE:-} || -n $own_proc ]]; then pp=""; else rm -rf -- "$pp"; fi
     # The parent's script is single-quoted, so its $ expand in the parent.
+    # Its PATH is empty (env -i), so the fake proc entry uses the mkdir path
+    # it is given. compgen -e lists the exported names.
     # shellcheck disable=SC2016
     "$ENV_BIN" -i ${PARENT_KIND:+"CLAUDE_CODE_SESSION_KIND=$PARENT_KIND"} ${PARENT_EXTRA[@]+"${PARENT_EXTRA[@]}"} \
-        "$BASH" -c 'pre=$1; shift; [ -z "$pre" ] || . "$pre"; "$@"; exit $?' parent "${PARENT_PRE:-}" \
-        "$ENV_BIN" -i PATH="$WITH_JQ" TZ=UTC ${TZDIR:+"TZDIR=$TZDIR"} \
+        "$BASH" -c 'pre=$1; mk=$2; fp=$3; shift 3
+            if [ -n "$pre" ]; then . "$pre"
+            elif [ -n "$fp" ]; then
+                "$mk" -p "$fp/$$"
+                for n in $(compgen -e); do printf "%s=%s\0" "$n" "${!n}"; done >"$fp/$$/environ"
+            fi
+            "$@"; exit $?' parent "${PARENT_PRE:-}" "$MKDIR_BIN" "$pp" \
+        "$ENV_BIN" -i PATH="$WITH_JQ" TZ=UTC ${TZDIR:+"TZDIR=$TZDIR"} ${pp:+"GALDR_PROC=$pp"} \
         GALDR_CONFIG="$ROOT/values.json" "$@" "$SL_BASH" "$SL" \
         <"$ROOT/in" >"$ROOT/out" 2>"$ROOT/err"
     RC=$?
@@ -1079,6 +1094,15 @@ reset_w
 slt
 expect "$WB"
 cfg ''
+
+CASE="tmp: no jq means no clock, so df runs every time and the cache stays as it was"
+cfg ''
+NO_JQ_DF=$ROOT/no-jq-df
+mkdir -p "$NO_JQ_DF"; ln -sf "$WITH_DF/df" "$NO_JQ_DF/df"
+reset_w; tmpc 10 100 1000; : >"$ROOT/dflog"
+cp -- "$WSTATE/galdr/tmp-usage" "$ROOT/tmp-usage.before"
+slt PATH="$NO_JQ_DF" DFLOG="$ROOT/dflog"
+if [ "$(cat "$ROOT/dflog")" = "-Pk -- /tmp" ] && cmp -s "$ROOT/tmp-usage.before" "$WSTATE/galdr/tmp-usage"; then ok; else bad "df log: $(cat "$ROOT/dflog"); cache changed or missing"; fi
 
 # --- plugin-root-space ------------------------------------------------------------
 
