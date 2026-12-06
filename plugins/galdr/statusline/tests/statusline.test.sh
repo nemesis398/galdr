@@ -27,6 +27,9 @@
 # script only formats them.
 #
 # Run:  bash statusline.test.sh          (exit 0 = all green)
+# SL_BASH names the bash that runs statusline.sh (default: the one running
+# this test), e.g. SL_BASH=/bin/bash on macOS for its Bash 3.2. The parent
+# and the helpers keep running under this test's own bash.
 # The sandbox lives under ${TMPDIR:-/tmp} and is removed on exit.
 
 set -uo pipefail
@@ -39,6 +42,8 @@ JQ_BIN=$(type -P jq)   || { echo "the tests need jq, which is not installed" >&2
 DATE_BIN=$(type -P date) || { echo "the tests need date, which is not installed" >&2; exit 2; }
 MKDIR_BIN=$(type -P mkdir) || { echo "the tests need mkdir, which is not installed" >&2; exit 2; }
 LN_BIN=$(type -P ln) || { echo "the tests need ln, which is not installed" >&2; exit 2; }
+SL_BASH=${SL_BASH:-$BASH}
+[ -x "$SL_BASH" ] || { echo "SL_BASH is not an executable: $SL_BASH" >&2; exit 2; }
 
 pass=0
 fail=0
@@ -88,7 +93,7 @@ run_sl() {
     "$ENV_BIN" -i ${PARENT_KIND:+"CLAUDE_CODE_SESSION_KIND=$PARENT_KIND"} ${PARENT_EXTRA[@]+"${PARENT_EXTRA[@]}"} \
         "$BASH" -c 'pre=$1; shift; [ -z "$pre" ] || . "$pre"; "$@"; exit $?' parent "${PARENT_PRE:-}" \
         "$ENV_BIN" -i PATH="$WITH_JQ" TZ=UTC ${TZDIR:+"TZDIR=$TZDIR"} \
-        GALDR_CONFIG="$ROOT/values.json" "$@" "$BASH" "$SL" \
+        GALDR_CONFIG="$ROOT/values.json" "$@" "$SL_BASH" "$SL" \
         <"$ROOT/in" >"$ROOT/out" 2>"$ROOT/err"
     RC=$?
     ERR=$(<"$ROOT/err")

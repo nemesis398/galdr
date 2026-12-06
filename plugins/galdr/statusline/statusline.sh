@@ -111,6 +111,8 @@
 # process but that one jq and the df above (at most every 300 s while the
 # galdr state directory exists, else on every run), and always exits 0.
 # NO_COLOR (set and not empty) turns the colors off. No set -e or -u: the host must print whatever fails.
+# It runs under Bash 3.2 (macOS /bin/bash): no mapfile, no printf %(...)T, no
+# associative arrays; the clock comes from the jq call (now), not from bash.
 
 # Control characters are dropped from the name, as from the JSON below.
 host=${HOSTNAME//[[:cntrl:]]/}
@@ -133,14 +135,15 @@ values=${GALDR_CONFIG:-${XDG_CONFIG_HOME:-${HOME:-/nonexistent}/.config}/galdr/c
 # Without /proc (macOS) env_ok stays empty, the requiredEnv check is off and
 # the kind comes from the script's own environment only.
 kind=${CLAUDE_CODE_SESSION_KIND:-}
+# The block runs only when the file opens, so env_ok says it was read.
 env_ok="" parent_names=" "
-if mapfile -d '' -t parent_env 2>/dev/null <"${GALDR_PROC:-/proc}/$PPID/environ"; then
+{
     env_ok=1
-    for kv in "${parent_env[@]}"; do
+    while kv="" && { IFS= read -r -d '' kv || [[ -n $kv ]]; }; do
         [[ $kv == *=?* ]] && parent_names+="${kv%%=*} "
         if [[ -z $kind && $kv == CLAUDE_CODE_SESSION_KIND=* ]]; then kind=${kv#*=}; fi
     done
-fi
+} 2>/dev/null <"${GALDR_PROC:-/proc}/$PPID/environ"
 # One output line: the fields joined by tabs. Only the first JSON value on stdin is read, and
 # input that does not parse counts as none. Every path step carries a ?, so a
 # field of the wrong type, or input that is no object at all, drops a part
@@ -224,7 +227,8 @@ def body:
    ([required_env] | join("\u001f")),
    cfgt(.requiredEnvHint? | strings),
    cfgt(.tmp? | objects | .path? | strings),
-   cfgv(.tmp? | objects | .shareBytes? | numbers | select(. > 0) | floor | tostring)]
+   cfgv(.tmp? | objects | .shareBytes? | numbers | select(. > 0) | floor | tostring),
+   (now | floor | tostring)]
 | map("_" + .) | join("\t")'
 # Every field leads with _, which is stripped below: read splits on a tab as
 # on white space, so an empty field would otherwise swallow its neighbour.
@@ -241,6 +245,9 @@ ssh_labels=()
 required_env=()
 [[ -n ${fields[5]-} ]] && IFS=$'\x1f' read -r -a required_env <<<"${fields[5]}"
 env_hint=${fields[6]-} tmp_path=${fields[7]:-/tmp} tmp_share=${fields[8]-}
+# The clock, in epoch seconds, from jq: Bash 3.2 has no printf %(%s)T. Empty
+# when jq is missing.
+now=${fields[9]-}
 
 # short_path <abs>: sets short to the path with $HOME as ~, on a whole
 # component only, so /home/user2 is not ~2 under HOME=/home/user. It sets a
@@ -374,17 +381,18 @@ if [[ -n $project_dir ]]; then
 fi
 # /tmp: df is the one process this script may start besides jq, at most
 # every 300 s. Its answer is cached as "<epoch> <used KiB> <size KiB>".
+# Without a clock (no jq) the cache is neither trusted nor written.
 tmp_file=${XDG_STATE_HOME:-${HOME:-/nonexistent}/.local/state}/galdr/tmp-usage
-printf -v now '%(%s)T' -1
+[[ $now =~ ^[0-9]+$ ]] || now=""
 t_at="" t_used="" t_size=""
 read -r t_at t_used t_size 2>/dev/null <"$tmp_file"
-if ! [[ $t_at =~ ^[0-9]+$ && $t_used =~ ^[0-9]+$ && $t_size =~ ^[0-9]+$ ]] \
+if [[ -z $now ]] || ! [[ $t_at =~ ^[0-9]+$ && $t_used =~ ^[0-9]+$ && $t_size =~ ^[0-9]+$ ]] \
     || ((t_at > now || now - t_at >= 300)); then
     t_used="" t_size=""
     df_out=$(df -Pk -- "$tmp_path" 2>/dev/null)
     { read -r _; read -r _ t_size t_used _; } <<<"$df_out"
     if [[ $t_used =~ ^[0-9]+$ && $t_size =~ ^[0-9]+$ ]]; then
-        { printf '%s %s %s\n' "$now" "$t_used" "$t_size" >"$tmp_file"; } 2>/dev/null
+        [[ -z $now ]] || { printf '%s %s %s\n' "$now" "$t_used" "$t_size" >"$tmp_file"; } 2>/dev/null
     else
         t_used=""
     fi
