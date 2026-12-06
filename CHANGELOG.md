@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1 - 2026-12-06
+
+- `galdr` 0.6.1: the status line runs under macOS's stock `/bin/bash` 3.2: it reads the parent's environment without `mapfile` and takes its clock from the `jq` call it already makes. Without `jq` it has no clock, so it runs `df` on every refresh and leaves the `/tmp` cache alone. Its tests run on macOS too, in CI once under Homebrew bash and once with the status line on `/bin/bash`, and on NixOS, where they no longer need `mkdir` on the default PATH. `setup.sh` builds a leaf's `<NAME>_CONFIG` from its name.
+
 ## 0.6.0 - 2026-11-29
 
 - `galdr` 0.6.0: `/galdr:setup`, a skill you run by hand, sets up the machine: the config files of galdr, handoff, journal and ai-memory, the status line and handoff's Plane MCP server. `setup/setup.sh` does the writes with `jq` alone, under macOS's `/bin/bash` 3.2, with a backup of every file it changes. A `SessionStart` hook keeps a version-free link to the status line, so an update no longer breaks it. `config.example.json` lists galdr's keys.
