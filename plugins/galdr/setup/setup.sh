@@ -73,16 +73,21 @@ printf '{}\n' >"$WORK/empty.json"
 
 # --- paths -----------------------------------------------------------------
 
-# config_var <leaf>: the variable that overrides the leaf's config path.
+# config_var <leaf>: the variable that overrides the leaf's config path,
+# <NAME>_CONFIG with the name in upper case and - as _. Only the leaves and
+# prose have one.
 config_var() {
-    case $1 in
-        galdr) echo GALDR_CONFIG ;;
-        handoff) echo HANDOFF_CONFIG ;;
-        journal) echo JOURNAL_CONFIG ;;
-        ai-memory) echo AI_MEMORY_CONFIG ;;
-        prose) echo PROSE_CONFIG ;;
-        *) return 1 ;;
-    esac
+    local s=$1 out="" c lo=abcdefghijklmnopqrstuvwxyz up=ABCDEFGHIJKLMNOPQRSTUVWXYZ i
+    case " $LEAVES prose " in *" $s "*) ;; *) return 1 ;; esac
+    while [ -n "$s" ]; do
+        c=${s%"${s#?}"} s=${s#?}
+        case $c in
+            -) c=_ ;;
+            [a-z]) i=${lo%%"$c"*}; c=${up:${#i}:1} ;;
+        esac
+        out=$out$c
+    done
+    printf '%s_CONFIG\n' "$out"
 }
 is_leaf() { case " $LEAVES " in *" $1 "*) return 0 ;; esac; return 1; }
 
@@ -133,7 +138,7 @@ resolve_or_exit() {
     case $? in
         0) ;;
         5) fail 5 "$1 is managed by Nix; skipped, change it in the Nix configuration" ;;
-        *) fail 1 "$1 is a chain of more than 40 links or a broken one; nothing written" ;;
+        *) fail 1 "$1 is a chain of more than 40 links, or a link that cannot be read; nothing written" ;;
     esac
 }
 
@@ -184,6 +189,9 @@ update_file() {
         rm -f "$WORK/snap"
         if [ -e "$real" ]; then cp -- "$real" "$WORK/snap" || fail 1 "cannot read $path"; fi
         "$fn" "$WORK/snap" >"$WORK/new" || fail 1 "cannot compute the new $path; nothing written"
+        # A snapshot that does not parse makes the comparison below differ,
+        # but none gets this far: <fn> fails on it, and the callers move such
+        # a config away or refuse such a settings.json before.
         if [ -e "$WORK/snap" ] &&
             [ "$(jq -S . "$WORK/snap" 2>/dev/null)" = "$(jq -S . "$WORK/new")" ]; then
             return 0
