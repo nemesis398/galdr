@@ -145,8 +145,11 @@ edit() { fresh | jq -c "$1"; }
 # The same instants as the script's local time, from date(1), which is
 # independent of jq. A weekday is its first two letters in English.
 FIVE_AT=1790266800 WEEK_AT=1790542800
-hm()  { TZ=${2:-UTC} "$DATE_BIN" -d "@$1" +%H:%M; }
-wd()  { local d; d=$(TZ=${2:-UTC} LC_ALL=C "$DATE_BIN" -d "@$1" +%a); printf '%s' "${d:0:2}"; }
+# GNU date reads -d @<seconds>, BSD date (macOS) reads -r <seconds>: the test
+# tries -d once and takes -r when it fails.
+if "$DATE_BIN" -d @0 +%s >/dev/null 2>&1; then DATE_AT=-d; DATE_ARG=@; else DATE_AT=-r; DATE_ARG=; fi
+hm()  { TZ=${2:-UTC} "$DATE_BIN" "$DATE_AT" "$DATE_ARG$1" +%H:%M; }
+wd()  { local d; d=$(TZ=${2:-UTC} LC_ALL=C "$DATE_BIN" "$DATE_AT" "$DATE_ARG$1" +%a); printf '%s' "${d:0:2}"; }
 
 # join <part>...: the parts as the script separates them.
 join() { local out=$1; shift; local p; for p; do out+=" · $p"; done; printf '%s' "$out"; }
@@ -159,9 +162,19 @@ BODY=$(join "$P_MODEL" "$P_CTX" "$P_5H" "$P_WK" "$P_CACHE")
 # The host tag the script prints for a host name: the name on the accent fill.
 host_tag() { printf '%s' "${TAG}$1${RESET}"; }
 
-# The kernel's name for this machine, as the script falls back to it.
-read -r kernel_host </proc/sys/kernel/hostname
-kernel_host=${kernel_host%%.*}
+# The kernel's name for this machine, as the script falls back to it: the
+# script reads /proc/sys/kernel/hostname, so without /proc (macOS) it has none
+# and prints "?". own_host is the name a bash with no HOSTNAME in its
+# environment sets for itself (gethostname), which is the kernel's name on
+# Linux and what macOS has.
+if read -r kernel_host 2>/dev/null </proc/sys/kernel/hostname; then
+    kernel_host=${kernel_host%%.*}
+else
+    kernel_host='?'
+fi
+# shellcheck disable=SC2016
+own_host=$("$ENV_BIN" -i "$BASH" -c 'printf %s "$HOSTNAME"')
+own_host=${own_host%%.*}
 
 # --- the host -------------------------------------------------------------------
 
@@ -196,7 +209,7 @@ expect "$(host_tag build-box)"
 
 CASE="with no HOSTNAME in the environment, bash's own (the kernel's) name decides"
 run_sl "" NO_COLOR=1 GALDR_CONFIG="$ROOT/no-values.json"
-expect "$kernel_host"
+expect "$own_host"
 
 CASE="an empty HOSTNAME falls back to the kernel's name"
 run_sl "" HOSTNAME= NO_COLOR=1 GALDR_CONFIG="$ROOT/no-values.json"

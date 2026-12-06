@@ -62,12 +62,12 @@ jobs:
         run: |
           export PATH="$(brew --prefix)/bin:$PATH"
           bash --version | head -n1
-          # The hook tests only: statusline.test.sh reads /proc and calls
-          # date -d, so it runs on Linux alone.
+          # statusline.test.sh runs here too, with a BSD date and no /proc;
+          # the cases that need a /proc use a fake one.
           # Every test file runs, and the step fails after the last one if
           # any failed, so one red file does not hide the others.
           failed=()
-          for t in plugins/galdr/hooks/tests/*.test.sh plugins/galdr/setup/tests/*.test.sh; do
+          for t in plugins/galdr/hooks/tests/*.test.sh plugins/galdr/setup/tests/*.test.sh plugins/galdr/statusline/tests/*.test.sh; do
             [ -f "$t" ] || continue
             bash "$t" || failed+=("$t")
           done
@@ -75,7 +75,7 @@ jobs:
             printf '::error::failed: %s\n' "${failed[@]}"
             exit 1
           fi
-      - name: Run the setup tests with the stock bash 3.2
+      - name: Run the setup and statusline tests with the stock bash 3.2
         run: |
           export PATH="$(brew --prefix)/bin:$PATH"
           /bin/bash --version | head -n1
@@ -83,6 +83,12 @@ jobs:
           for t in plugins/galdr/setup/tests/*.test.sh; do
             [ -f "$t" ] || continue
             SETUP_BASH=/bin/bash bash "$t" || failed+=("$t")
+          done
+          # The test runs under Homebrew bash 5; SL_BASH is the bash that
+          # runs statusline.sh.
+          for t in plugins/galdr/statusline/tests/*.test.sh; do
+            [ -f "$t" ] || continue
+            SL_BASH=/bin/bash bash "$t" || failed+=("$t")
           done
           if ((${#failed[@]})); then
             printf '::error::failed: %s\n' "${failed[@]}"
