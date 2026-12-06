@@ -37,6 +37,8 @@ SL=${SELF%/*/*}/statusline.sh
 ENV_BIN=$(type -P env) || { echo "the tests need env, which is not installed" >&2; exit 2; }
 JQ_BIN=$(type -P jq)   || { echo "the tests need jq, which is not installed" >&2; exit 2; }
 DATE_BIN=$(type -P date) || { echo "the tests need date, which is not installed" >&2; exit 2; }
+MKDIR_BIN=$(type -P mkdir) || { echo "the tests need mkdir, which is not installed" >&2; exit 2; }
+LN_BIN=$(type -P ln) || { echo "the tests need ln, which is not installed" >&2; exit 2; }
 
 pass=0
 fail=0
@@ -968,8 +970,9 @@ expect "$WB"
 
 CASE="sessions here: the parent, a claude in the project itself, is skipped"
 fakeproc
-printf 'mkdir -p %q/$$; printf "claude\\n" >%q/$$/comm; ln -s %q %q/$$/cwd\n' \
-    "$FP" "$FP" "$H/proj" "$FP" >"$ROOT/pre.sh"
+# The parent's PATH is Bash's default, which on NixOS has no mkdir or ln.
+printf '%q -p %q/$$; printf "claude\\n" >%q/$$/comm; %q -s %q %q/$$/cwd\n' \
+    "$MKDIR_BIN" "$FP" "$FP" "$LN_BIN" "$H/proj" "$FP" >"$ROOT/pre.sh"
 PARENT_PRE=$ROOT/pre.sh slw "$WP" GALDR_PROC="$FP"
 expect "$WB"
 [ -f "$(printf '%s\n' "$FP"/[0-9]*/comm | head -n 1)" ] || bad "the prelude made no fake parent"
@@ -977,8 +980,8 @@ expect "$WB"
 CASE="the parent's environment comes from GALDR_PROC: a fake environ gives bg and ⚠ env"
 cfg ',"requiredEnv":["A"]'
 fakeproc
-printf 'mkdir -p %q/$$; printf "CLAUDE_CODE_SESSION_KIND=bg\\0B=1\\0" >%q/$$/environ\n' \
-    "$FP" "$FP" >"$ROOT/pre.sh"
+printf '%q -p %q/$$; printf "CLAUDE_CODE_SESSION_KIND=bg\\0B=1\\0" >%q/$$/environ\n' \
+    "$MKDIR_BIN" "$FP" "$FP" >"$ROOT/pre.sh"
 PARENT_EXTRA=(A=1)
 PARENT_PRE=$ROOT/pre.sh slw "$WP" GALDR_PROC="$FP"
 expect "$BODY"$'\n'"bg $P_SID · ~/proj · main · ⚠ env"
