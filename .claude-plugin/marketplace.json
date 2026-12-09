@@ -60,6 +60,16 @@
       "description": "A sparring conscience for abstractions, dependencies and data-layout decisions."
     },
     {
+      "name": "diagram",
+      "source": {"source": "github", "repo": "nemesis398/diagram", "ref": "v0.1.0"},
+      "description": "One idea per diagram as an Excalidraw file for Obsidian, rendered and checked before it is reported done."
+    },
+    {
+      "name": "saga",
+      "source": {"source": "github", "repo": "nemesis398/saga", "ref": "v0.1.0"},
+      "description": "Topic research in an Obsidian vault: every claim checked against two sources, the note written with a diagram."
+    },
+    {
       "name": "obsidian",
       "source": {
         "source": "git-subdir",

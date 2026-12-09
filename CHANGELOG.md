@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0 - 2026-12-09
+
+- The marketplace lists two new plugins: `diagram` at `v0.1.0`, which draws one idea per diagram as an Excalidraw file for Obsidian and renders and checks it before it reports it done, and `saga` at `v0.1.0`, which researches a topic in an Obsidian vault, checks every claim against two sources and writes the note with a diagram.
+- `galdr` 0.7.0: the version moves with the marketplace; the hooks and the status line are unchanged.
+
 ## 0.6.1 - 2026-12-06
 
 - `galdr` 0.6.1: the status line runs under macOS's stock `/bin/bash` 3.2: it reads the parent's environment without `mapfile` and takes its clock from the `jq` call it already makes. Without `jq` it has no clock, so it runs `df` on every refresh and leaves the `/tmp` cache alone. Its tests run on macOS too, in CI once under Homebrew bash and once with the status line on `/bin/bash`, and on NixOS, where they no longer need `mkdir` on the default PATH. `setup.sh` builds a leaf's `<NAME>_CONFIG` from its name.

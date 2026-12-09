@@ -18,6 +18,8 @@ each pinned to a tag or commit.
 | `ai-memory` | Memory notes |
 | `simplify-changes` | Behavior-preserving simplification |
 | `conscience` | A sparring conscience for design decisions |
+| `diagram` | Excalidraw diagrams for Obsidian, rendered and checked |
+| `saga` | Topic research in an Obsidian vault, with sources and a diagram |
 | `obsidian` | Obsidian skills, from the upstream marketplace |
 
 ## Install
