@@ -90,12 +90,10 @@ WRAP
   chmod +x /usr/local/bin/docbuilder
 }
 
-# TODO(D2): D2 picks the Excalidraw renderer (the diagram skill in galdr).
-# Replace this placeholder with that renderer's install commands, for example
-# an npm package or a pinned release, and keep it idempotent.
+# The diagram skill renders with rsvg-convert from librsvg.
 install_excalidraw_renderer() {
-  log "Excalidraw renderer: not chosen yet (TODO D2), skipped"
-  return 0
+  command -v rsvg-convert >/dev/null 2>&1 && { log "rsvg-convert already installed"; return 0; }
+  apt-get update -qq && apt-get install -y -qq --no-install-recommends librsvg2-bin
 }
 
 install_headless_chromium() {

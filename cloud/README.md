@@ -9,7 +9,7 @@
 - ONLYOFFICE Document Builder v10.0.0 from its GitHub release archive, checked against a pinned sha256, as `docbuilder` in `/usr/local/bin`. Every render carries an "Unregistered Version" watermark.
 - poppler-utils, so `pdftoppm` turns a saved PDF into one PNG per slide.
 - A headless browser: the Chrome for Testing that cloud sessions already ship, or a download of it if none is found.
-- An Excalidraw renderer. This is a placeholder until the diagram skill picks one.
+- The diagram skill's renderer: `rsvg-convert` from librsvg, installed with the apt package `librsvg2-bin`.
 
 ## Environment settings
 
