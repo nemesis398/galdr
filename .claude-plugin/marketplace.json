@@ -70,6 +70,11 @@
       "description": "Topic research in an Obsidian vault: every claim checked against two sources, the note written with a diagram."
     },
     {
+      "name": "ariadne",
+      "source": {"source": "github", "repo": "nemesis398/ariadne", "ref": "v0.1.0"},
+      "description": "Guided problem-solving with a live log and a distilled ideal path in an Obsidian vault."
+    },
+    {
       "name": "obsidian",
       "source": {
         "source": "git-subdir",

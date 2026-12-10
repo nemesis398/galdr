@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0 - 2026-12-10
+
+- The marketplace lists `ariadne` at `v0.1.0`, which works through a problem with the user in an Obsidian vault, keeps a dated log from the first step, checks every screenshot for names, mail addresses and host names before it is filed, and distills the ideal path from the log for the user's review.
+- `galdr` 0.8.0: the version moves with the marketplace; the hooks and the status line are unchanged.
+
 ## 0.7.0 - 2026-12-09
 
 - The marketplace lists two new plugins: `diagram` at `v0.1.0`, which draws one idea per diagram as an Excalidraw file for Obsidian and renders and checks it before it reports it done, and `saga` at `v0.1.0`, which researches a topic in an Obsidian vault, checks every claim against two sources and writes the note with a diagram.
