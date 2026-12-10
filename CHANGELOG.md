@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0 - 2026-12-10
+
+- The marketplace lists `brokkr` `v0.1.0`: a design package drives a pptx deck, a docx and an xlsx built from YAML on its own templates, and the presentation skill plans a deck and lints its story.
+- `galdr` 0.9.0: the version moves with the marketplace; the hooks and the status line are unchanged.
+
 ## 0.8.1 - 2026-12-10
 
 - The marketplace moves `saga` to `v0.2.0`, which writes an explainer page on request: one self-contained HTML file built from the finished note, figure first, checked at 390 px and 1280 px.
