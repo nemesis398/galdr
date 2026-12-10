@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1 - 2026-12-10
+
+- The marketplace moves `brokkr` to `v0.3.0`: the builder's PDF embeds a package's fonts without the evaluation stamp, `deck.yaml` takes `chart:` and `picture:`, `deck artifact` and `design-system` write self-contained pages for claude.ai, and the personal design packages ship with a slide kit of 107 compositions.
+- `galdr` 0.9.1: the version moves with the marketplace; the hooks and the status line are unchanged.
+
 ## 0.9.0 - 2026-12-10
 
 - The marketplace lists `brokkr` `v0.1.0`: a design package drives a pptx deck, a docx and an xlsx built from YAML on its own templates, and the presentation skill plans a deck and lints its story.
