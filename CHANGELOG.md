@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1 - 2026-12-10
+
+- The marketplace moves `saga` to `v0.2.0`, which writes an explainer page on request: one self-contained HTML file built from the finished note, figure first, checked at 390 px and 1280 px.
+- `galdr` 0.8.1: the version moves with the marketplace; the hooks and the status line are unchanged.
+
 ## 0.8.0 - 2026-12-10
 
 - The marketplace lists `ariadne` at `v0.1.0`, which works through a problem with the user in an Obsidian vault, keeps a dated log from the first step, checks every screenshot for names, mail addresses and host names before it is filed, and distills the ideal path from the log for the user's review.
