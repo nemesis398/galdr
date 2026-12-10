@@ -42,6 +42,7 @@ install_base_packages() {
   apt-get update -qq && apt-get install -y -qq --no-install-recommends "${missing[@]}"
 }
 
+# shellcheck disable=SC2329 # called through run below
 install_general_sans() {
   if ls "$FONT_DIR"/*.ttf >/dev/null 2>&1 || ls "$FONT_DIR"/*.otf >/dev/null 2>&1; then
     log "General Sans already installed"
@@ -60,11 +61,13 @@ install_general_sans() {
   fc-cache -f "$FONT_DIR" >/dev/null 2>&1
 }
 
+# shellcheck disable=SC2329 # called through run below
 install_python_pptx() {
   python3 -c 'import pptx' 2>/dev/null && { log "python-pptx already installed"; return 0; }
   timeout 240 python3 -m pip install --quiet --break-system-packages "python-pptx==${PPTX_VERSION}"
 }
 
+# shellcheck disable=SC2329 # called through run below
 install_document_builder() {
   if [ -x "$DOCBUILDER_DIR/docbuilder" ]; then
     log "Document Builder already installed"
@@ -92,6 +95,7 @@ WRAP
   chmod +x /usr/local/bin/docbuilder
 }
 
+# shellcheck disable=SC2329 # called through run below
 install_headless_chromium() {
   # Cloud sessions ship Chrome for Testing at /usr/bin/google-chrome.
   local c
