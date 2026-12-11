@@ -66,8 +66,8 @@
     },
     {
       "name": "saga",
-      "source": {"source": "github", "repo": "nemesis398/saga", "ref": "v0.2.0"},
-      "description": "Topic research in an Obsidian vault: every claim checked against two sources, the note written with a diagram."
+      "source": {"source": "github", "repo": "nemesis398/saga", "ref": "v0.3.0"},
+      "description": "Topic research in an Obsidian vault: every claim checked against two sources, the note written with a diagram, and a click-through topic map of a note on claude.ai."
     },
     {
       "name": "ariadne",
@@ -76,7 +76,7 @@
     },
     {
       "name": "brokkr",
-      "source": {"source": "github", "repo": "nemesis398/brokkr", "ref": "v0.3.0"},
+      "source": {"source": "github", "repo": "nemesis398/brokkr", "ref": "v0.4.2"},
       "description": "Decks, documents and sheets from YAML on a design package's own templates, with a presentation skill."
     },
     {
