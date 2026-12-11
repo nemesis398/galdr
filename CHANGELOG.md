@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.2 - 2026-12-11
+
+- The marketplace moves `saga` to `v0.3.0`, which adds the `map` skill: a chat on claude.ai reads one note through the vault connector and builds a click-through topic map of it as an artifact. The explainer page is now filed in the vault only and never published as an artifact.
+- The marketplace moves `brokkr` to `v0.4.2`: a shared builder for design packages, document and sheet PDFs checked against the fonts their templates actually use, and `design-system --sample`.
+- `galdr` 0.9.2: the version moves with the marketplace; the hooks and the status line are unchanged.
+
 ## 0.9.1 - 2026-12-10
 
 - The marketplace moves `brokkr` to `v0.3.0`: the builder's PDF embeds a package's fonts without the evaluation stamp, `deck.yaml` takes `chart:` and `picture:`, `deck artifact` and `design-system` write self-contained pages for claude.ai, and the personal design packages ship with a slide kit of 107 compositions.
