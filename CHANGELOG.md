@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.3 - 2026-12-14
+
+- The marketplace moves `handoff` to `v0.2.2`: its hooks also see Plane through a claude.ai connector, whose tools carry another name than those of a local MCP server.
+- `galdr` 0.9.3: the version moves with the marketplace; the hooks and the status line are unchanged.
+
 ## 0.9.2 - 2026-12-11
 
 - The marketplace moves `saga` to `v0.3.0`, which adds the `map` skill: a chat on claude.ai reads one note through the vault connector and builds a click-through topic map of it as an artifact. The explainer page is now filed in the vault only and never published as an artifact.
