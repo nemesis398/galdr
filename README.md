@@ -1,9 +1,18 @@
 # galdr
 
-galdr is a Claude Code marketplace of plugins for working in a repository: session
-hooks and a status line (`galdr`), and the lead workflow that routes work to a model
-ladder and category agents (`lead`). It also lists the skills those plugins use,
-each pinned to a tag or commit.
+My plugins for [Claude Code](https://claude.com/claude-code) in one marketplace: the hooks, the status line, the lead workflow, and my other skills, each pinned to a release.
+
+![The status line: the machine, the model, how full the context is, the limits with their reset, the branch, the plan and its progress, and the open GitHub connection](docs/statusline.webp)
+
+## Why I built it
+
+My Claude Code setup grew inside [ravnix](https://github.com/nemesis398/ravnix), my NixOS configuration. To use one skill from it, you would have had to build my whole system. So most skills moved into repositories of their own, and galdr puts them back together: you add one marketplace, pick what you need, and `/galdr:setup` asks for the values that the hooks, the status line and the note and handoff skills need.
+
+## The lead
+
+A big model is good at planning and wasted on renaming a file. With `lead`, Claude keeps the plan and the review, and gives each task to the smallest model that can do it. A task that fails goes one step up, to a fresh worker.
+
+![The ladder of the lead skill: Haiku, Sonnet, Opus, Fable. A task starts with a small model and climbs only when it fails](docs/ladder.webp)
 
 ## Plugins
 
@@ -18,18 +27,22 @@ each pinned to a tag or commit.
 | `ai-memory` | Memory notes |
 | `simplify-changes` | Behavior-preserving simplification |
 | `conscience` | A sparring conscience for design decisions |
+| `mimir` | An Obsidian vault kept in shape from one config file |
 | `diagram` | Excalidraw diagrams for Obsidian, rendered and checked |
 | `saga` | Topic research in an Obsidian vault, with sources and a diagram |
 | `ariadne` | Guided problem-solving in an Obsidian vault, with a live log and the ideal path |
+| `brokkr` | Presentations, documents and spreadsheets from text files, in any design |
 | `obsidian` | Obsidian skills, from the upstream marketplace |
 
 ## Install
 
 ```text
 /plugin marketplace add nemesis398/galdr
-/plugin install <name>@galdr
+/plugin install galdr@galdr
 /galdr:setup
 ```
+
+Install any other plugin from the table the same way, with its name before the `@`. `/galdr:setup` comes with the `galdr` plugin.
 
 `/galdr:setup` asks for the config of the installed plugins, wires the status line and, for handoff, adds the Plane server. It needs `jq`.
 
