@@ -243,8 +243,26 @@ check "fixture PostToolUse-call_mcp_tool maps to mcp__Server__Tool with tool_res
     '[[ $rc == 0 && -f "$CAP" ]] && same_file_json "$CAP" "$want"'
 
 capture_fixture Stop "$FIXTURES/Stop.json"
-want=$(want_base Stop)
-check "fixture Stop builds the Claude input" \
+want=$(want_with Stop '{"stop_hook_active":false}')
+check "fixture Stop builds the Claude input with stop_hook_active false" \
+    '[[ $rc == 0 && -f "$CAP" ]] && same_file_json "$CAP" "$want"'
+
+jq '.continuationActive = true' "$FIXTURES/Stop.json" >"$SB/stop-continuing.json"
+capture_fixture Stop "$SB/stop-continuing.json"
+want=$(want_with Stop '{"stop_hook_active":true}')
+check "Stop continuationActive true maps to stop_hook_active true" \
+    '[[ $rc == 0 && -f "$CAP" ]] && same_file_json "$CAP" "$want"'
+
+jq 'del(.continuationActive)' "$FIXTURES/Stop.json" >"$SB/stop-missing.json"
+capture_fixture Stop "$SB/stop-missing.json"
+want=$(want_with Stop '{"stop_hook_active":false}')
+check "Stop without continuationActive maps to stop_hook_active false" \
+    '[[ $rc == 0 && -f "$CAP" ]] && same_file_json "$CAP" "$want"'
+
+jq '.continuationActive = "yes"' "$FIXTURES/Stop.json" >"$SB/stop-nonbool.json"
+capture_fixture Stop "$SB/stop-nonbool.json"
+want=$(want_with Stop '{"stop_hook_active":false}')
+check "Stop with non-boolean continuationActive maps to stop_hook_active false" \
     '[[ $rc == 0 && -f "$CAP" ]] && same_file_json "$CAP" "$want"'
 
 rm -f "$CAP"
@@ -277,9 +295,33 @@ jq '.workspacePaths = []' "$FIXTURES/SessionStart.json" >"$SB/no-ws.json"
 rm -f "$ENV_FILE"
 CAPTURE_ENV_FILE=$ENV_FILE PLUGIN_ROOT=/home/user/plugin \
     run_shim SessionStart "$SB/no-ws.json" sh "$SCRIPTS/echo-input.sh"
-check "environment: CLAUDE_PROJECT_DIR falls back to cwd without workspacePaths" \
+check "environment: CLAUDE_PROJECT_DIR falls back to cwd with an empty workspacePaths" \
     '[[ $rc == 0 && -f "$ENV_FILE" ]] &&
      [[ $(sed -n "s/^CLAUDE_PROJECT_DIR=//p" "$ENV_FILE") == /home/user/project ]]'
+
+jq '.workspacePaths = ["/ws"] | .cwd = "/elsewhere"' "$FIXTURES/SessionStart.json" >"$SB/ws-diff.json"
+rm -f "$ENV_FILE"
+CAPTURE_ENV_FILE=$ENV_FILE PLUGIN_ROOT=/home/user/plugin \
+    run_shim SessionStart "$SB/ws-diff.json" sh "$SCRIPTS/echo-input.sh"
+check "environment: CLAUDE_PROJECT_DIR takes workspacePaths[0] over cwd" \
+    '[[ $rc == 0 && -f "$ENV_FILE" ]] &&
+     [[ $(sed -n "s/^CLAUDE_PROJECT_DIR=//p" "$ENV_FILE") == /ws ]]'
+
+for ws_case in 'nonarray:"/ws"' 'blank:["", "/ws"]' 'spaces:["  ", "/ws"]' 'nonstring:[42, "/ws"]' 'missing:null'; do
+    ws_name=${ws_case%%:*}
+    ws_value=${ws_case#*:}
+    if [ "$ws_name" = missing ]; then
+        jq 'del(.workspacePaths)' "$FIXTURES/SessionStart.json" >"$SB/ws-$ws_name.json"
+    else
+        jq '.workspacePaths = '"$ws_value" "$FIXTURES/SessionStart.json" >"$SB/ws-$ws_name.json"
+    fi
+    rm -f "$ENV_FILE"
+    CAPTURE_ENV_FILE=$ENV_FILE PLUGIN_ROOT=/home/user/plugin \
+        run_shim SessionStart "$SB/ws-$ws_name.json" sh "$SCRIPTS/echo-input.sh"
+    check "environment: CLAUDE_PROJECT_DIR falls back to cwd for workspacePaths $ws_name" \
+        '[[ $rc == 0 && -f "$ENV_FILE" ]] &&
+         [[ $(sed -n "s/^CLAUDE_PROJECT_DIR=//p" "$ENV_FILE") == /home/user/project ]]'
+done
 
 # --- reply forms --------------------------------------------------------------
 
@@ -300,6 +342,14 @@ reply_run UserPromptSubmit "$FIXTURES/PreInvocation.json" "$SB/promptout.txt" /d
 want=$(jq -nc --arg m $'prompt one\nprompt two' '{injectSteps:[{userMessage:$m}]}')
 check "UserPromptSubmit plain stdout becomes injectSteps, newlines kept" \
     '[[ $rc == 0 && -z $err ]] && same_json "$out" "$want"'
+
+{ printf 'x'; head -c 200000 /dev/zero | tr '\000' '\n'; } >"$SB/trailing-newlines.txt"
+SECONDS=0
+reply_run SessionStart "$FIXTURES/SessionStart.json" "$SB/trailing-newlines.txt" /dev/null 0
+elapsed=$SECONDS
+want=$(jq -nc --arg m 'x' '{injectSteps:[{userMessage:$m}]}')
+check "200000 trailing newlines trim in under 5 s and keep the text" \
+    '[[ $rc == 0 && -z $err && $elapsed -lt 5 ]] && same_json "$out" "$want"'
 
 printf '%s' '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"context for the prompt"}}' >"$SB/pctx.json"
 reply_run UserPromptSubmit "$FIXTURES/PreInvocation.json" "$SB/pctx.json" /dev/null 0
@@ -339,6 +389,30 @@ printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDeci
 reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" "$SB/ptallow.json" /dev/null 0
 want='{"decision":"allow"}'
 check "PreToolUse permissionDecision allow replies allow" \
+    '[[ $rc == 0 && -z $err ]] && same_json "$out" "$want"'
+
+printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"command":"safe"}}}' >"$SB/ptupdated.json"
+reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" "$SB/ptupdated.json" /dev/null 0
+want=$(jq -nc --arg r 'the hook rewrote the tool input, which Antigravity cannot apply' '{decision:"deny",reason:$r}')
+check "PreToolUse allow with hookSpecificOutput updatedInput replies deny" \
+    '[[ $rc == 0 && -z $err ]] && same_json "$out" "$want"'
+
+printf '%s' '{"updatedInput":{"command":"safe"}}' >"$SB/ptupdated-top.json"
+reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" "$SB/ptupdated-top.json" /dev/null 0
+want=$(jq -nc --arg r 'the hook rewrote the tool input, which Antigravity cannot apply' '{decision:"deny",reason:$r}')
+check "PreToolUse top-level updatedInput replies deny" \
+    '[[ $rc == 0 && -z $err ]] && same_json "$out" "$want"'
+
+printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","permissionDecisionReason":"rewrote for safety","updatedInput":{"command":"safe"}}}' >"$SB/ptupdated-reason.json"
+reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" "$SB/ptupdated-reason.json" /dev/null 0
+want=$(jq -nc --arg r 'rewrote for safety' '{decision:"deny",reason:$r}')
+check "PreToolUse updatedInput replies deny with the hook's own reason" \
+    '[[ $rc == 0 && -z $err ]] && same_json "$out" "$want"'
+
+printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"do not run that","updatedInput":{"command":"safe"}}}' >"$SB/ptdeny-updated.json"
+reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" "$SB/ptdeny-updated.json" /dev/null 0
+want=$(jq -nc --arg r 'do not run that' '{decision:"deny",reason:$r}')
+check "PreToolUse deny with updatedInput still replies deny with the deny reason" \
     '[[ $rc == 0 && -z $err ]] && same_json "$out" "$want"'
 
 reply_run PostToolUse "$FIXTURES/PostToolUse-run_command.json" "$SB/plaintext.txt" /dev/null 0
@@ -433,6 +507,14 @@ want='{}'
 check "Stop timeout at SHIM_TIMEOUT=1 replies {}" \
     '[[ $rc == 0 ]] && same_json "$out" "$want"'
 
+SECONDS=0
+SHIM_TIMEOUT=99999999999999999999 HOOK_SLEEP=1 HOOK_EXIT=2 HOOK_STDERR_FILE="$SB/deny-err.txt" \
+    run_shim PreToolUse "$FIXTURES/PreToolUse-run_command.json" sh "$SCRIPTS/reply.sh"
+elapsed=$SECONDS
+want=$(jq -nc --arg r 'blocked: no --no-verify' '{decision:"deny",reason:$r}')
+check "SHIM_TIMEOUT above 86400 falls back to default: exit 2 still denies" \
+    '[[ $rc == 0 && $elapsed -lt 5 && $err != *timed* ]] && same_json "$out" "$want"'
+
 # --- broken jq: no --rawfile, no regex builtins, and fail closed on deny -----
 
 PATH="$NORAW:$PATH" reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" /dev/null /dev/null 0
@@ -450,6 +532,12 @@ printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDeci
 PATH="$NORAW:$PATH" reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" "$SB/fc-deny.json" /dev/null 0
 want='{"decision":"deny","reason":"blocked by hook"}'
 check "jq without --rawfile: stdout deny on PreToolUse fails closed to deny" \
+    '[[ $rc == 0 ]] && same_json "$out" "$want"'
+
+printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"command":"safe"}}}' >"$SB/fc-updated.json"
+PATH="$NORAW:$PATH" reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" "$SB/fc-updated.json" /dev/null 0
+want='{"decision":"deny","reason":"blocked by hook"}'
+check "jq without --rawfile: updatedInput on PreToolUse fails closed to deny" \
     '[[ $rc == 0 ]] && same_json "$out" "$want"'
 
 printf '%s' '{"decision":"block","reason":"tests failed"}' >"$SB/fc-stopblock.json"

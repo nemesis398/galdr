@@ -111,13 +111,13 @@ if [ "$event" = UserPromptSubmit ]; then
 fi
 
 project_dir=$(jq -r '
+    def nonblank:
+      type == "string"
+      and ([explode[] | select(. != 32 and . != 9 and . != 10 and . != 13 and . != 11 and . != 12)] | length > 0);
     def first_ws:
-      if type == "array" then
-        if length > 0 then
-          (if (.[0] | type) == "string" and .[0] != "" then .[0] else null end)
-        else null end
+      if type == "array" and length > 0 and (.[0] | nonblank) then .[0]
       else null end;
-    (first_ws // (.cwd | if type == "string" then . else "" end))
+    ((.workspacePaths | first_ws) // (.cwd | if type == "string" then . else "" end))
 ' "$in_file" 2>/dev/null)
 
 if ! jq -c --arg event "$event" '
@@ -157,6 +157,9 @@ if ! jq -c --arg event "$event" '
        else {} end)
     + (if $event == "PostToolUse" then {tool_response: {}} else {} end)
     + (if $event == "SessionStart" then {source: "startup"} else {} end)
+    + (if $event == "Stop" then
+         {stop_hook_active: ($root.continuationActive | if type == "boolean" then . else false end)}
+       else {} end)
 ' "$in_file" >"$claude_file" 2>/dev/null; then
     errline "could not build the hook input"
     nonblocking_reply "$event"
@@ -167,7 +170,7 @@ case ${SHIM_TIMEOUT:-} in
     ''|*[!0-9]*) timeout_secs=55 ;;
     *) timeout_secs=$SHIM_TIMEOUT ;;
 esac
-if [ "$timeout_secs" -le 0 ] 2>/dev/null; then
+if ! [ "$timeout_secs" -gt 0 ] 2>/dev/null || ! [ "$timeout_secs" -le 86400 ] 2>/dev/null; then
     timeout_secs=55
 fi
 
@@ -253,6 +256,7 @@ hook_denied() {
         | (($hso.permissionDecision // .permissionDecision) == "deny")
           or (.decision == "block")
           or ($event == "PreToolUse" and .continue == false)
+          or ($event == "PreToolUse" and (($hso | has("updatedInput")) or has("updatedInput")))
     ' "$out_file" >/dev/null 2>&1; then
         return 0
     fi
@@ -266,7 +270,11 @@ if ! reply=$(jq -c -n \
     --rawfile errtext "$err_file" '
     def trimnl:
       if type != "string" then ""
-      elif endswith("\n") or endswith("\r") then .[0:-1] | trimnl
+      elif endswith("\n") or endswith("\r") then
+        (explode) as $c
+        | (reduce range(0; ($c | length)) as $i (0;
+             if $c[$i] != 10 and $c[$i] != 13 then $i + 1 else . end)) as $len
+        | ($c[0:$len] | implode)
       else . end;
     def nonempty: if type == "string" then length > 0 else false end;
     def deny_reply($ev; $reason):
@@ -295,6 +303,12 @@ if ! reply=$(jq -c -n \
         deny_reply($event;
           if ($obj.stopReason | nonempty) then $obj.stopReason
           else "blocked by hook" end)
+      elif $event == "PreToolUse"
+           and (($hso | has("updatedInput")) or ($obj | has("updatedInput"))) then
+        ($hso.permissionDecisionReason // $obj.reason // null) as $r
+        | deny_reply($event;
+          if ($r | nonempty) then $r
+          else "the hook rewrote the tool input, which Antigravity cannot apply" end)
       elif $pd == "ask" or $decision == "ask" then
         {decision: "ask"}
       elif $event == "SessionStart" or $event == "UserPromptSubmit" then

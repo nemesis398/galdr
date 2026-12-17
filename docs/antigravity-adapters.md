@@ -50,9 +50,11 @@ and names commands relative to that root:
 
 `-B` stops Python from writing `__pycache__` into the plugin tree. The plugin
 also needs `.antigravity-plugin/plugin.json` beside `.claude-plugin/`: with
-that native manifest `agy` keeps the root `hooks.json` as written, and without
-it the install translates and overwrites the root file from
-`hooks/hooks.json`, so the root entries are lost and hooks can run twice.
+that native manifest `agy` keeps the root `hooks.json` as written and runs
+only it. Without the manifest, the install overwrites the root `hooks.json`
+with its translation of `hooks/hooks.json`: the root entries are lost,
+including an entry for `PreInvocation`, which the import drops, and only the
+translation runs, once.
 
 Antigravity sets `PLUGIN_ROOT` and `PLUGIN_DATA` and does not set
 `CLAUDE_PLUGIN_ROOT`. The adapter resolves the plugin root from
@@ -104,6 +106,7 @@ The values map to Claude's hook field names as the shim maps them:
 | `tool_name`, `tool_input` | `toolCall.name`, `toolCall.args` | `PreToolUse`, `PostToolUse` through the tool map |
 | `tool_response` | `{}` | `PostToolUse` (`agy` sends only `error`) |
 | `source` | `"startup"` | `SessionStart` |
+| `stop_hook_active` | `continuationActive` (boolean; missing or non-boolean becomes `false`) | `Stop` (unproven in `agy`, like the `continue` reply) |
 
 Apply the same tool map and `update_steps` pass-over as the shim, documented
 in [Tool map](../plugins/galdr/shim/README.md#tool-map). Do not copy the tool
@@ -149,6 +152,7 @@ reply directly.
 | --- | --- |
 | `PreToolUse`, allow | `{"decision":"allow"}` |
 | `PreToolUse`, deny | `{"decision":"deny","reason":"the reason"}` |
+| `PreToolUse`, hook reply carries `updatedInput` | `{"decision":"deny","reason":"the reason"}` |
 | `PreToolUse`, ask | `{"decision":"ask"}` |
 | `SessionStart` or `PreInvocation`, context to inject | `{"injectSteps":[{"userMessage":"the text"}]}` |
 | `SessionStart` or `PreInvocation`, nothing to inject | `{}` |
@@ -158,10 +162,14 @@ reply directly.
 | any other event, or a deny or block without a matching shape | `{}` |
 
 `PreToolUse` must answer `{"decision":"allow"}` to allow: an empty `{}`
-denies the tool call in `agy`. The `Stop` `continue` reply and the `ask`
-reply have not been seen working in `agy` yet; no capture proves either
-shape. Send them like the shim does, but say in the plugin's README that
-they are unproven until a capture or a live test shows them taking effect.
+denies the tool call in `agy`. A `PreToolUse` hook reply that carries
+`updatedInput` becomes a deny (the hook's own reason when it gave one),
+because `agy` has no way to apply a rewritten tool input and running the
+original would ignore the hook. An explicit deny still wins as a deny. The
+`Stop` `continue` reply, the `ask` reply and the `stop_hook_active` input
+have not been seen working in `agy` yet; no capture proves any of them. Send
+them like the shim does, but say in the plugin's README that they are
+unproven until a capture or a live test shows them taking effect.
 
 For injected text keep internal newlines and Unicode as they are; plain text
 sent to `userMessage` has no exit-code wrapper to escape.

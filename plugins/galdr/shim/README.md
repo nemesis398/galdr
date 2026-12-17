@@ -59,13 +59,14 @@ mapped to Claude's hook input:
 | `tool_name`, `tool_input` | `toolCall` through the tool map, for `PreToolUse` and `PostToolUse` |
 | `tool_response` | `{}`, for `PostToolUse` (`agy` sends only `error`) |
 | `source` | `"startup"`, for `SessionStart` |
+| `stop_hook_active` | `continuationActive` (boolean; missing or non-boolean becomes `false`), for `Stop` (unproven in `agy`, see below) |
 
 The environment for the script:
 
 | Variable | Value |
 | --- | --- |
 | `CLAUDE_PLUGIN_ROOT` | `$PLUGIN_ROOT`, or the working directory when it is unset |
-| `CLAUDE_PROJECT_DIR` | `workspacePaths[0]`, or `cwd` when that is empty or missing |
+| `CLAUDE_PROJECT_DIR` | `workspacePaths[0]`, or `cwd` when the list is empty, not a list, or its first entry is blank or not a string |
 | `AGENT_HARNESS` | `antigravity` |
 
 ## Tool map
@@ -101,6 +102,7 @@ The shim reads the script's exit status, stdout and stderr:
 | plain stdout, or `hookSpecificOutput.additionalContext`, on `SessionStart` or `UserPromptSubmit` | `{"injectSteps":[{"userMessage": ...}]}` |
 | empty stdout or a JSON object without `additionalContext` on those events | `{}` |
 | `PreToolUse` without a deny or ask | `{"decision":"allow"}` |
+| `PreToolUse` reply with `updatedInput` (`hookSpecificOutput` or top level) | `{"decision":"deny","reason": ...}` with the hook's reason or `"the hook rewrote the tool input, which Antigravity cannot apply"` |
 | `ask` (`permissionDecision` or `decision`) | `{"decision":"ask"}` |
 | exit 2 with stderr, `permissionDecision: deny`, or `decision: block` on `PreToolUse` | `{"decision":"deny","reason": ...}` |
 | exit 2 with stderr, `permissionDecision: deny`, or `decision: block` on `Stop` | `{"decision":"continue","reason": ...}` |
@@ -119,14 +121,20 @@ On `UserPromptSubmit`, a hook that exits 2 still gets `{}`: `agy` has no reply
 that blocks the prompt from `PreInvocation`, unlike Claude Code.
 
 If the shim cannot build the reply (for example an old `jq` without
-`--rawfile`) and the hook exited 2 or printed a deny, block or
-`"continue":false`, it fails closed: `{"decision":"deny","reason":"blocked by
+`--rawfile`) and the hook exited 2 or printed a deny, block, `updatedInput`
+on `PreToolUse` or `"continue":false`, it fails closed: `{"decision":"deny","reason":"blocked by
 hook"}` on `PreToolUse` and `{"decision":"continue","reason":"blocked by
 hook"}` on `Stop`. Otherwise it prints the non-blocking reply.
 
-The Stop `continue` reply and the `ask` reply have not been seen working in
-`agy` yet: no capture proves either shape. Everything else in the table is
-implemented from the captured protocol and the hub findings, and
+A `PreToolUse` reply that carries `updatedInput` (in `hookSpecificOutput` or
+at the top level) becomes a deny, because `agy` has no way to apply a
+rewritten tool input and running the original would ignore the hook. An
+explicit deny still wins as a deny.
+
+The Stop `continue` reply, the `ask` reply and the `stop_hook_active` input
+have not been seen working in `agy` yet: no capture proves any of them.
+Everything else in the table is implemented from the captured protocol
+(`tests/fixtures/`), and
 `PreToolUse` must answer `{"decision":"allow"}` to allow (an empty `{}` denies
 every tool call in `agy`).
 
