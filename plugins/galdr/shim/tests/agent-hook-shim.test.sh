@@ -439,9 +439,29 @@ check "PreToolUse decision block replies deny with reason" \
 
 printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"may I?"}}' >"$SB/ptask.json"
 reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" "$SB/ptask.json" /dev/null 0
-want='{"decision":"ask"}'
-check "PreToolUse permissionDecision ask replies ask" \
+want=$(jq -nc --arg r 'may I?' '{decision:"deny_unless_prior_grant",reason:$r}')
+check "PreToolUse permissionDecision ask replies deny_unless_prior_grant with the reason" \
     '[[ $rc == 0 ]] && same_json "$out" "$want"'
+
+printf '%s' '{"decision":"ask","reason":"top-level ask"}' >"$SB/ask-top.json"
+reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" "$SB/ask-top.json" /dev/null 0
+want=$(jq -nc --arg r 'top-level ask' '{decision:"deny_unless_prior_grant",reason:$r}')
+check "PreToolUse top-level decision ask replies deny_unless_prior_grant with the reason" \
+    '[[ $rc == 0 ]] && same_json "$out" "$want"'
+
+printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask"}}' >"$SB/ptask-bare.json"
+reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" "$SB/ptask-bare.json" /dev/null 0
+want=$(jq -nc --arg r 'the hook asked for confirmation, which Antigravity cannot ask the user for here' '{decision:"deny_unless_prior_grant",reason:$r}')
+check "PreToolUse ask without a reason replies with the fallback reason" \
+    '[[ $rc == 0 ]] && same_json "$out" "$want"'
+
+printf '%s' '{"hookSpecificOutput":{"hookEventName":"PostToolUse","permissionDecision":"ask","permissionDecisionReason":"may I?"}}' >"$SB/post-ask.json"
+reply_run PostToolUse "$FIXTURES/PostToolUse-run_command.json" "$SB/post-ask.json" /dev/null 0
+out_normal=$out
+PATH="$NORAW:$PATH" reply_run PostToolUse "$FIXTURES/PostToolUse-run_command.json" "$SB/post-ask.json" /dev/null 0
+want='{}'
+check "ask on PostToolUse replies {} on the normal path and with jq without --rawfile" \
+    '[[ $rc == 0 ]] && same_json "$out_normal" "$want" && same_json "$out" "$want"'
 
 printf '%s' '{"continue":false,"stopReason":"do not deploy yet"}' >"$SB/continue-false.json"
 reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" "$SB/continue-false.json" /dev/null 0
@@ -538,6 +558,12 @@ printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDeci
 PATH="$NORAW:$PATH" reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" "$SB/fc-updated.json" /dev/null 0
 want='{"decision":"deny","reason":"blocked by hook"}'
 check "jq without --rawfile: updatedInput on PreToolUse fails closed to deny" \
+    '[[ $rc == 0 ]] && same_json "$out" "$want"'
+
+printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"may I?"}}' >"$SB/fc-ask.json"
+PATH="$NORAW:$PATH" reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" "$SB/fc-ask.json" /dev/null 0
+want=$(jq -nc --arg r 'the hook asked for confirmation, which Antigravity cannot ask the user for here' '{decision:"deny_unless_prior_grant",reason:$r}')
+check "jq without --rawfile: ask on PreToolUse fails closed to deny_unless_prior_grant" \
     '[[ $rc == 0 ]] && same_json "$out" "$want"'
 
 printf '%s' '{"decision":"block","reason":"tests failed"}' >"$SB/fc-stopblock.json"
@@ -771,7 +797,7 @@ fi
 rc=""
 check "VERSION exists" '[[ -f "$VERSION_FILE" ]]'
 ver=$(sed -n '1p' "$VERSION_FILE" 2>/dev/null | tr -d '[:space:]')
-check "VERSION is 1" '[[ $ver == 1 ]]'
+check "VERSION is 2" '[[ $ver == 2 ]]'
 header="# agent-hook-shim v$ver, canonical: galdr/plugins/galdr/shim"
 check "the shim carries the version header" \
     '[[ -f "$SHIM" ]] && grep -Fqx "$header" "$SHIM"'
@@ -793,8 +819,8 @@ printf '\n# a local edit\n' >>"$VDIR/drift" 2>/dev/null
 rc=$?
 check "check-vendored rejects a copy whose sha256 differs" '[[ $rc == 1 ]]'
 
-sed 's/^# agent-hook-shim v1,/# agent-hook-shim v2,/' "$SHIM" >"$VDIR/v2" 2>/dev/null
-"$CHECK_VENDORED" "$VDIR/v2" >"$SB/vout" 2>"$SB/verr"
+sed 's/^# agent-hook-shim v2,/# agent-hook-shim v99,/' "$SHIM" >"$VDIR/v99" 2>/dev/null
+"$CHECK_VENDORED" "$VDIR/v99" >"$SB/vout" 2>"$SB/verr"
 rc=$?
 check "check-vendored rejects an unknown version" '[[ $rc == 1 ]]'
 

@@ -24,6 +24,7 @@ fi
 canonical_sha() {
     case $1 in
         1) printf '%s\n' 'd115763664e707327b86a129defdbdd30649ca0fbe99f215d9dfcb9e83c5b899' ;;
+        2) printf '%s\n' '708007fc92b8c9930839690108a106f46cda286a6e68ff823c9054dfc1b470f8' ;;
         *) return 1 ;;
     esac
 }

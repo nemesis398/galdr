@@ -56,6 +56,59 @@ with its translation of `hooks/hooks.json`: the root entries are lost,
 including an entry for `PreInvocation`, which the import drops, and only the
 translation runs, once.
 
+## Hook file shapes
+
+The live shapes (`agy` 1.5.32) are the same in a plugin's root `hooks.json`
+as in a workspace or user hooks file. `SessionStart`, `PreInvocation` and
+`Stop` take a flat list:
+
+```json
+{
+  "<plugin-name>": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "sh ./shim/agent-hook-shim SessionStart bash hooks/example.sh",
+        "timeout": 60
+      }
+    ]
+  }
+}
+```
+
+`PreToolUse` and `PostToolUse` take a grouped list, each group with a matcher
+and its hooks:
+
+```json
+{
+  "<plugin-name>": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh ./shim/agent-hook-shim PreToolUse bash hooks/example.sh",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+The top-level keys name the hook groups (a plugin uses its plugin name), and
+group names must not repeat across the user, workspace and plugin files: two
+groups of one name count as one named hook. A grouped `Stop` entry is an error
+and makes `agy` refuse the whole file, while a flat `PreToolUse` entry is a
+warning and never runs. `agy plugin validate --strict` fails either one, so it
+is the shape test. A native manifest also leaves Claude's `hooks/hooks.json`
+unloaded, and `agy plugin validate --strict` warns about it
+(`hooks/hooks.json: never loaded: plugin hooks are read only from hooks.json
+at the plugin root`); that warning is expected in a dual-harness plugin, and
+strict validation passes once that file is not in the validated copy.
+
 Antigravity sets `PLUGIN_ROOT` and `PLUGIN_DATA` and does not set
 `CLAUDE_PLUGIN_ROOT`. The adapter resolves the plugin root from
 `PLUGIN_ROOT`, or from the working directory when it is unset, and the
@@ -81,6 +134,9 @@ Fields in every capture:
 - `transcriptPath`: path to the conversation transcript
 - `workspacePaths`: list of workspace roots
 - `lastUserInput`: the last user prompt
+- `rootConversationId`: the root session id, equal to `conversationId` in a
+  main session and different in a subagent's hook (live `agy` 1.5.32; the
+  1.5.21 fixtures predate it)
 - `artifactDirectoryPath`, `modelName`: present in every capture; the shim
   does not map them
 
@@ -153,7 +209,7 @@ reply directly.
 | `PreToolUse`, allow | `{"decision":"allow"}` |
 | `PreToolUse`, deny | `{"decision":"deny","reason":"the reason"}` |
 | `PreToolUse`, hook reply carries `updatedInput` | `{"decision":"deny","reason":"the reason"}` |
-| `PreToolUse`, ask | `{"decision":"ask"}` |
+| `PreToolUse`, ask | `{"decision":"deny_unless_prior_grant","reason":"the reason"}` |
 | `SessionStart` or `PreInvocation`, context to inject | `{"injectSteps":[{"userMessage":"the text"}]}` |
 | `SessionStart` or `PreInvocation`, nothing to inject | `{}` |
 | `Stop`, ask for continuation | `{"decision":"continue","reason":"the reason"}` |
@@ -165,24 +221,33 @@ reply directly.
 denies the tool call in `agy`. A `PreToolUse` hook reply that carries
 `updatedInput` becomes a deny (the hook's own reason when it gave one),
 because `agy` has no way to apply a rewritten tool input and running the
-original would ignore the hook. An explicit deny still wins as a deny. The
-`Stop` `continue` reply, the `ask` reply and the `stop_hook_active` input
-have not been seen working in `agy` yet; no capture proves any of them. Send
-them like the shim does, but say in the plugin's README that they are
-unproven until a capture or a live test shows them taking effect.
+original would ignore the hook. An explicit deny still wins as a deny. An
+`ask` on `PreToolUse` becomes Antigravity's `deny_unless_prior_grant`, with
+the hook's reason, falling back to stderr and then a default sentence. On
+`PreToolUse`, `deny_unless_prior_grant` has been seen in `agy` 1.5.32 under
+`toolPermission: always-proceed` to refuse the call without a prompt, both
+headless and interactively. What counts as a prior grant has not been probed.
+An `ask` on any other event gets that event's non-blocking `{}`. Antigravity's
+own `ask` and `force_ask` run the call silently under `always-proceed`, so an
+adapter never sends `ask`.
+The Stop `continue` reply and the `stop_hook_active` input have not been seen
+working in `agy` yet; no capture proves either of them. Send them like the
+shim does, but say in the plugin's README that they are unproven until a
+capture or a live test shows them taking effect.
 
 For injected text keep internal newlines and Unicode as they are; plain text
 sent to `userMessage` has no exit-code wrapper to escape.
 
 ## Subagents
 
-Antigravity has no `agent_id` in any hook input, and no capture shows a
-subagent's hooks arriving with a `conversationId` that differs from its
-parent's. A Python adapter therefore cannot tell a subagent's hook apart
-today, and a hook that must skip subagents has no route in Antigravity yet.
-Do not guess from `conversationId` or from any other field. If a later
-capture shows a distinguishing field or id, record it and update this
-contract and the shim together.
+Every Antigravity hook input carries `rootConversationId` (live `agy`
+1.5.32). In a main session it equals `conversationId`; in a subagent's hook
+the two differ. An adapter can therefore tell a subagent's hook apart by
+comparing them, and `agent_id` is `conversationId` when they differ. The shim
+does not pass `agent_id` yet: that waits for a captured subagent input to
+confirm the comparison. Do not guess from `conversationId` alone or from any
+other field. When a capture proves it, record the capture and update this
+contract, the shim and the adapters together.
 
 ## Fail-open rule
 

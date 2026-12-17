@@ -46,6 +46,41 @@ Install any other plugin from the table the same way, with its name before the `
 
 `/galdr:setup` asks for the config of the installed plugins, wires the status line and, for handoff, adds the Plane server. It needs `jq`.
 
+## Antigravity
+
+Antigravity (`agy`) installs a plugin from its repository or from a subfolder
+of one. Install the `galdr` plugin with:
+
+```text
+agy plugin install https://github.com/nemesis398/galdr/tree/main/plugins/galdr
+```
+
+In Antigravity the plugin runs `web-route` on `search_web` (PreToolUse),
+`plan-track` on `edit_file` and `write_file` (PostToolUse), and
+`session-preflight` and `ssh-sockets` (SessionStart), all through
+`shim/agent-hook-shim`. On `agy` 1.5.32 the CLI creates files with `write_file`
+and edits with `edit_file`, and `plan-track` tracks those two tools only. It
+does not track `replace_file_content` or `write_to_file`, which `agy`'s
+importer also maps and which are probably the Antigravity App's.
+Antigravity has no `WorktreeCreate`, `WorktreeRemove` or `SubagentStop` event,
+so the worktree and subagent hooks do not run there. The plugin's root
+`hooks.json` leaves out the Claude-only `prune-claude-tmp` and
+`statusline-link` hooks, and the status line is a Claude Code setting.
+
+The other plugins install the same way, from their own repositories:
+`agy plugin install https://github.com/nemesis398/<name>` for `prose`,
+`conventional-commits`, `handoff`, `journal`, `ai-memory`, `mimir`,
+`simplify-changes`, `conscience`, `diagram`, `saga`, `ariadne` and `brokkr`.
+`lead` is in this repository:
+`agy plugin install https://github.com/nemesis398/galdr/tree/main/plugins/lead`.
+`obsidian` comes from its upstream repository:
+`agy plugin install https://github.com/obsidianmd/obsidian-skills/tree/b110b2f8e9eb1f287892f937050dfd40af862cbb/plugins/obsidian`.
+`lead`, `prose`, `conventional-commits`, `mimir`, `simplify-changes`,
+`conscience`, `diagram`, `saga`, `ariadne`, `brokkr` and `obsidian` have no
+hooks, so their skills work as they are and nothing else differs. `handoff`,
+`journal` and `ai-memory` ship Antigravity adapters for their hooks; their own
+READMEs say what Antigravity runs.
+
 ## Configuration
 
 Config is read from `GALDR_CONFIG`, else `${XDG_CONFIG_HOME:-~/.config}/galdr/config.json`.

@@ -1,0 +1,40 @@
+{
+  "galdr": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "sh ./shim/agent-hook-shim SessionStart bash hooks/session-preflight.sh",
+        "timeout": 60
+      },
+      {
+        "type": "command",
+        "command": "sh ./shim/agent-hook-shim SessionStart bash hooks/ssh-sockets.sh",
+        "timeout": 60
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "search_web",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh ./shim/agent-hook-shim PreToolUse bash hooks/web-route.sh",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh ./shim/agent-hook-shim PostToolUse bash hooks/plan-track.sh",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}

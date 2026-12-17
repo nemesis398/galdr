@@ -27,14 +27,24 @@ A hook entry in an Antigravity `hooks.json` looks like this:
   "galdr": {
     "PreToolUse": [
       {
-        "type": "command",
-        "command": "./shim/agent-hook-shim PreToolUse bash hooks/web-route.sh",
-        "timeout": 60
+        "matcher": "search_web",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh ./shim/agent-hook-shim PreToolUse bash hooks/web-route.sh",
+            "timeout": 60
+          }
+        ]
       }
     ]
   }
 }
 ```
+
+The tool events `PreToolUse` and `PostToolUse` take that grouped shape;
+`SessionStart`, `PreInvocation` and `Stop` take flat entries with `type`,
+`command` and `timeout`. `docs/antigravity-adapters.md` has the live shapes and
+what `agy plugin validate --strict` checks.
 
 The shim always exits 0 with one JSON object on stdout, except that a hook's
 deny or block is passed through as a deny or continue reply. `SHIM_TIMEOUT`
@@ -87,11 +97,12 @@ Antigravity's tool names and argument fields map to Claude's:
 running the script. Any other tool passes through with its own name and its
 `args` object as `tool_input`.
 
-Antigravity also has the tools `replace_file_content` and `write_to_file`
-(seen in its matcher translation; their arguments were not captured). The
-shim passes them through under their own names, so a guard written for Claude
-Code that matches `Edit|Write` must also match `replace_file_content` and
-`write_to_file`.
+On `agy` 1.5.32 the CLI creates files with `write_file` (`Path`, `Content`)
+and edits with `edit_file` (`Path`, `Target`, `Replacement`), seen live. The
+names `replace_file_content` and `write_to_file`, which `agy`'s importer also
+maps, are probably the Antigravity App's. The shim maps neither of them, and
+`plan-track` tracks `edit_file` and `write_file` only, not
+`replace_file_content` or `write_to_file`.
 
 ## Reply translation
 
@@ -103,7 +114,7 @@ The shim reads the script's exit status, stdout and stderr:
 | empty stdout or a JSON object without `additionalContext` on those events | `{}` |
 | `PreToolUse` without a deny or ask | `{"decision":"allow"}` |
 | `PreToolUse` reply with `updatedInput` (`hookSpecificOutput` or top level) | `{"decision":"deny","reason": ...}` with the hook's reason or `"the hook rewrote the tool input, which Antigravity cannot apply"` |
-| `ask` (`permissionDecision` or `decision`) | `{"decision":"ask"}` |
+| `ask` (`permissionDecision` or `decision`) on `PreToolUse` | `{"decision":"deny_unless_prior_grant","reason": ...}` |
 | exit 2 with stderr, `permissionDecision: deny`, or `decision: block` on `PreToolUse` | `{"decision":"deny","reason": ...}` |
 | exit 2 with stderr, `permissionDecision: deny`, or `decision: block` on `Stop` | `{"decision":"continue","reason": ...}` |
 | `{"continue":false}` on `PreToolUse` | `{"decision":"deny","reason": ...}` with `stopReason` or `"blocked by hook"` |
@@ -114,8 +125,17 @@ The shim reads the script's exit status, stdout and stderr:
 The `reason` for exit 2 is stderr, trimmed of trailing newlines, or stdout if
 stderr is empty. For a JSON deny or block it is
 `hookSpecificOutput.permissionDecisionReason` or `reason`, falling back to
-stderr and then `"blocked by hook"`. Plain stdout has trailing newlines
-trimmed; internal newlines and Unicode are kept.
+stderr and then `"blocked by hook"`. An `ask` on `PreToolUse` becomes
+Antigravity's `deny_unless_prior_grant`, with the hook's reason
+(`hookSpecificOutput.permissionDecisionReason` or `reason`), falling back to
+stderr and then `"the hook asked for confirmation, which Antigravity cannot
+ask the user for here"`. On `PreToolUse`, `deny_unless_prior_grant`
+has been seen in `agy` 1.5.32 under `toolPermission: always-proceed` to refuse
+the call without a prompt, both headless and interactively. What counts as a
+prior grant has not been probed. An `ask` on any other event replies `{}`.
+Antigravity's own `ask` runs the command silently under `always-proceed`, so
+the shim never sends it. Plain stdout has trailing newlines trimmed; internal
+newlines and Unicode are kept.
 
 On `UserPromptSubmit`, a hook that exits 2 still gets `{}`: `agy` has no reply
 that blocks the prompt from `PreInvocation`, unlike Claude Code.
@@ -124,17 +144,20 @@ If the shim cannot build the reply (for example an old `jq` without
 `--rawfile`) and the hook exited 2 or printed a deny, block, `updatedInput`
 on `PreToolUse` or `"continue":false`, it fails closed: `{"decision":"deny","reason":"blocked by
 hook"}` on `PreToolUse` and `{"decision":"continue","reason":"blocked by
-hook"}` on `Stop`. Otherwise it prints the non-blocking reply.
+hook"}` on `Stop`. An `ask` on `PreToolUse` fails closed to
+`{"decision":"deny_unless_prior_grant","reason":"the hook asked for confirmation, which Antigravity cannot ask the user for here"}`.
+Otherwise it prints the non-blocking reply, and an `ask` on any other event
+gets `{}`.
 
 A `PreToolUse` reply that carries `updatedInput` (in `hookSpecificOutput` or
 at the top level) becomes a deny, because `agy` has no way to apply a
 rewritten tool input and running the original would ignore the hook. An
 explicit deny still wins as a deny.
 
-The Stop `continue` reply, the `ask` reply and the `stop_hook_active` input
-have not been seen working in `agy` yet: no capture proves any of them.
-Everything else in the table is implemented from the captured protocol
-(`tests/fixtures/`), and
+The Stop `continue` reply and the `stop_hook_active` input have not been seen
+working in `agy` yet: no capture proves either of them. Everything else in the
+table is implemented from the captured protocol (`tests/fixtures/`) and, for
+`deny_unless_prior_grant`, from the live probe of `agy` 1.5.32.
 `PreToolUse` must answer `{"decision":"allow"}` to allow (an empty `{}` denies
 every tool call in `agy`).
 
@@ -183,7 +206,7 @@ The canonical shim is `galdr/plugins/galdr/shim/agent-hook-shim`, with its
 version in `VERSION` and the version in the second line of the shim:
 
 ```text
-# agent-hook-shim v1, canonical: galdr/plugins/galdr/shim
+# agent-hook-shim v2, canonical: galdr/plugins/galdr/shim
 ```
 
 Other repositories copy the file unchanged into their own tree. Beside the

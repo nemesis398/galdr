@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0 - 2026-12-17
+
+- Antigravity support for the `galdr` plugin: a native manifest (`.antigravity-plugin/plugin.json`) and a root `hooks.json` run web-route, plan-track, session-preflight and ssh-sockets under `agy` through the shim.
+- Shim v2: a hook's `ask` on PreToolUse becomes `deny_unless_prior_grant`, because `agy` runs an `ask` silently under `always-proceed`, and it stays a refusal when the reply's jq fails. An `ask` on any other event gets that event's non-blocking reply.
+- `docs/antigravity-adapters.md` gains the live hook shapes, `agy plugin validate --strict`, the skill path rule and the subagent rule; the README says how every plugin of the marketplace installs into Antigravity.
+- The marketplace moves `ai-memory` to `v0.3.0`, `journal` to `v0.5.0` and `handoff` to `v0.3.0`, each with Antigravity adapters.
+
 ## 0.9.3 - 2026-12-14
 
 - The marketplace moves `handoff` to `v0.2.2`: its hooks also see Plane through a claude.ai connector, whose tools carry another name than those of a local MCP server.
