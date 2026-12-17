@@ -17,7 +17,9 @@ allowed-tools:
 You guide one run, asking every question in the question dialog (AskUserQuestion),
 one at a time, with the current value or the default first. The script `${CLAUDE_SKILL_DIR}/../../setup/setup.sh` does every
 write to a config file, `settings.json` or the MCP list; you hold the dialog.
-Call it as `bash "${CLAUDE_SKILL_DIR}/../../setup/setup.sh" <command> ...`. Its output is JSON
+Call it as `bash "${CLAUDE_SKILL_DIR}/../../setup/setup.sh" <command> ...`. Under Antigravity
+`${CLAUDE_SKILL_DIR}` is empty: put the absolute path of this skill's directory in its
+place. Its output is JSON
 on stdout, messages are on stderr. Never edit a config file or `settings.json`
 yourself, and never ask for, print or write a secret. Run the script alone: no pipe,
 redirect or `&&`, or the call needs a permission prompt.

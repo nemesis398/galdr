@@ -15,6 +15,8 @@ Code's:
 
 `update_steps` is an internal Antigravity tool and is passed over without
 running the hook. Any other tool passes through with its own name and its
-`args` object as `tool_input`. Antigravity also has `replace_file_content`
-and `write_to_file`; hooks written for Claude Code that match `Edit|Write`
-must also match those two names.
+`args` object as `tool_input`. On `agy` 1.5.32 the CLI creates files with
+`write_file` (`Path`, `Content`) and edits with `edit_file` (`Path`, `Target`,
+`Replacement`), seen live. `plan-track` tracks those two tools only, not
+`replace_file_content` or `write_to_file`, which `agy`'s importer also maps
+and which are probably the Antigravity App's. The shim maps neither of them.

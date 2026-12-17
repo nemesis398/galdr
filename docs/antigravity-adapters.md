@@ -222,10 +222,14 @@ denies the tool call in `agy`. A `PreToolUse` hook reply that carries
 `updatedInput` becomes a deny (the hook's own reason when it gave one),
 because `agy` has no way to apply a rewritten tool input and running the
 original would ignore the hook. An explicit deny still wins as a deny. An
-`ask` becomes Antigravity's `deny_unless_prior_grant`, which refuses the call
-unless an allow rule grants it, with the hook's reason, falling back to stderr
-and then a default sentence. Antigravity's own `ask` and `force_ask` run the
-call silently under `always-proceed`, so an adapter never sends `ask`.
+`ask` on `PreToolUse` becomes Antigravity's `deny_unless_prior_grant`, with
+the hook's reason, falling back to stderr and then a default sentence. On
+`PreToolUse`, `deny_unless_prior_grant` has been seen in `agy` 1.5.32 under
+`toolPermission: always-proceed` to refuse the call without a prompt, both
+headless and interactively. What counts as a prior grant has not been probed.
+An `ask` on any other event gets that event's non-blocking `{}`. Antigravity's
+own `ask` and `force_ask` run the call silently under `always-proceed`, so an
+adapter never sends `ask`.
 The Stop `continue` reply and the `stop_hook_active` input have not been seen
 working in `agy` yet; no capture proves either of them. Send them like the
 shim does, but say in the plugin's README that they are unproven until a

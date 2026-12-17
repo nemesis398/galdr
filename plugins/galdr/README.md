@@ -202,6 +202,12 @@ runs only that root file:
 | WorktreeRemove | `worktree-remove` | no, Antigravity has no such event |
 | SubagentStop | `worktree-subagent-stop` | no, Antigravity has no such event |
 
+On `agy` 1.5.32 the CLI creates files with `write_file` (`Path`, `Content`)
+and edits with `edit_file` (`Path`, `Target`, `Replacement`), seen live.
+`plan-track` tracks those two tools only. It does not track
+`replace_file_content` or `write_to_file`, which `agy`'s importer also maps
+and which are probably the Antigravity App's.
+
 The shim translates Antigravity's hook input and replies to Claude Code's
 form; its [`README.md`](shim/README.md) holds the tool map and the reply
 shapes. The status line itself is a Claude Code setting and is not configured

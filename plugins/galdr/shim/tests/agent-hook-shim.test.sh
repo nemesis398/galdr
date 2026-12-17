@@ -451,9 +451,17 @@ check "PreToolUse top-level decision ask replies deny_unless_prior_grant with th
 
 printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask"}}' >"$SB/ptask-bare.json"
 reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" "$SB/ptask-bare.json" /dev/null 0
-want=$(jq -nc --arg r 'the hook asked for confirmation, which Antigravity refuses unless an allow rule grants it' '{decision:"deny_unless_prior_grant",reason:$r}')
+want=$(jq -nc --arg r 'the hook asked for confirmation, which Antigravity cannot ask the user for here' '{decision:"deny_unless_prior_grant",reason:$r}')
 check "PreToolUse ask without a reason replies with the fallback reason" \
     '[[ $rc == 0 ]] && same_json "$out" "$want"'
+
+printf '%s' '{"hookSpecificOutput":{"hookEventName":"PostToolUse","permissionDecision":"ask","permissionDecisionReason":"may I?"}}' >"$SB/post-ask.json"
+reply_run PostToolUse "$FIXTURES/PostToolUse-run_command.json" "$SB/post-ask.json" /dev/null 0
+out_normal=$out
+PATH="$NORAW:$PATH" reply_run PostToolUse "$FIXTURES/PostToolUse-run_command.json" "$SB/post-ask.json" /dev/null 0
+want='{}'
+check "ask on PostToolUse replies {} on the normal path and with jq without --rawfile" \
+    '[[ $rc == 0 ]] && same_json "$out_normal" "$want" && same_json "$out" "$want"'
 
 printf '%s' '{"continue":false,"stopReason":"do not deploy yet"}' >"$SB/continue-false.json"
 reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" "$SB/continue-false.json" /dev/null 0
@@ -550,6 +558,12 @@ printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDeci
 PATH="$NORAW:$PATH" reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" "$SB/fc-updated.json" /dev/null 0
 want='{"decision":"deny","reason":"blocked by hook"}'
 check "jq without --rawfile: updatedInput on PreToolUse fails closed to deny" \
+    '[[ $rc == 0 ]] && same_json "$out" "$want"'
+
+printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"may I?"}}' >"$SB/fc-ask.json"
+PATH="$NORAW:$PATH" reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" "$SB/fc-ask.json" /dev/null 0
+want=$(jq -nc --arg r 'the hook asked for confirmation, which Antigravity cannot ask the user for here' '{decision:"deny_unless_prior_grant",reason:$r}')
+check "jq without --rawfile: ask on PreToolUse fails closed to deny_unless_prior_grant" \
     '[[ $rc == 0 ]] && same_json "$out" "$want"'
 
 printf '%s' '{"decision":"block","reason":"tests failed"}' >"$SB/fc-stopblock.json"

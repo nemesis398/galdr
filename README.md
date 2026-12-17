@@ -58,10 +58,14 @@ agy plugin install https://github.com/nemesis398/galdr/tree/main/plugins/galdr
 In Antigravity the plugin runs `web-route` on `search_web` (PreToolUse),
 `plan-track` on `edit_file` and `write_file` (PostToolUse), and
 `session-preflight` and `ssh-sockets` (SessionStart), all through
-`shim/agent-hook-shim`. Antigravity has no `WorktreeCreate`, `WorktreeRemove`
-or `SubagentStop` event, so the worktree and subagent hooks do not run there.
-The plugin's root `hooks.json` leaves out the Claude-only `prune-claude-tmp`
-and `statusline-link` hooks, and the status line is a Claude Code setting.
+`shim/agent-hook-shim`. On `agy` 1.5.32 the CLI creates files with `write_file`
+and edits with `edit_file`, and `plan-track` tracks those two tools only. It
+does not track `replace_file_content` or `write_to_file`, which `agy`'s
+importer also maps and which are probably the Antigravity App's.
+Antigravity has no `WorktreeCreate`, `WorktreeRemove` or `SubagentStop` event,
+so the worktree and subagent hooks do not run there. The plugin's root
+`hooks.json` leaves out the Claude-only `prune-claude-tmp` and
+`statusline-link` hooks, and the status line is a Claude Code setting.
 
 The other plugins install the same way, from their own repositories:
 `agy plugin install https://github.com/nemesis398/<name>` for `prose`,

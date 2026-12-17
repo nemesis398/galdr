@@ -263,6 +263,19 @@ hook_denied() {
     return 1
 }
 
+hook_asked() {
+    [ "$event" = PreToolUse ] || return 1
+    if jq -e '
+        def tobj: if type == "object" then . else {} end;
+        (.hookSpecificOutput | tobj) as $hso
+        | (($hso.permissionDecision // .permissionDecision) == "ask")
+          or (.decision == "ask")
+    ' "$out_file" >/dev/null 2>&1; then
+        return 0
+    fi
+    return 1
+}
+
 if ! reply=$(jq -c -n \
     --arg event "$event" \
     --argjson status "$exit_code" \
@@ -308,12 +321,12 @@ if ! reply=$(jq -c -n \
         deny_reply($event;
           if ($r | nonempty) then $r
           else "the hook rewrote the tool input, which Antigravity cannot apply" end)
-      elif $pd == "ask" or $decision == "ask" then
+      elif $event == "PreToolUse" and ($pd == "ask" or $decision == "ask") then
         {decision: "deny_unless_prior_grant",
            reason:
              (if ($r | nonempty) then $r
               elif $err != "" then $err
-              else "the hook asked for confirmation, which Antigravity refuses unless an allow rule grants it"
+              else "the hook asked for confirmation, which Antigravity cannot ask the user for here"
               end)}
       elif $event == "SessionStart" or $event == "UserPromptSubmit" then
         if ($hso.additionalContext | nonempty) then
@@ -336,6 +349,8 @@ if ! reply=$(jq -c -n \
             Stop) printf '%s\n' '{"decision":"continue","reason":"blocked by hook"}' ;;
             *) nonblocking_reply "$event" ;;
         esac
+    elif hook_asked; then
+        printf '%s\n' '{"decision":"deny_unless_prior_grant","reason":"the hook asked for confirmation, which Antigravity cannot ask the user for here"}'
     else
         nonblocking_reply "$event"
     fi
