@@ -28,15 +28,27 @@ SCRIPTS=$HERE/scripts
 CHECK_VENDORED=$SHIM_DIR/check-vendored.sh
 VERSION_FILE=$SHIM_DIR/VERSION
 type -P jq >/dev/null || { echo "the tests need jq" >&2; exit 2; }
+REAL_JQ=$(type -P jq)
+REAL_SLEEP=$(type -P sleep)
+
+SHIM_RUN=()
+set_shim_run() {
+    if [ -n "${SHIM_SH:-}" ]; then
+        SHIM_RUN=("$SHIM_SH" "$SHIM")
+    else
+        SHIM_RUN=("$SHIM")
+    fi
+}
+set_shim_run
 
 SB=$(mktemp -d "${TMPDIR:-/tmp}/agent-hook-shim-test.XXXXXX")
 SB=$(cd -P -- "$SB" && pwd -P)
 trap 'rm -rf "$SB"' EXIT
 : >"$SB/err"
 
-pass=0 fail=0
-ok()  { printf '  \e[32m✓\e[0m %s\n' "$1"; pass=$((pass + 1)); }
-bad() { printf '  \e[31m✗\e[0m %s\n%s\n' "$1" "$2"; fail=$((fail + 1)); }
+pass=0 fail=0 suite=""
+ok()  { printf '  \e[32m✓\e[0m %s%s\n' "$suite" "$1"; pass=$((pass + 1)); }
+bad() { printf '  \e[31m✗\e[0m %s%s\n%s\n' "$suite" "$1" "$2"; fail=$((fail + 1)); }
 rc="" out="" err="" missing="" want=""
 check() { if eval "$2"; then ok "$1"; else bad "$1" "    rc: $rc
     out: $out
@@ -54,6 +66,66 @@ CONV=00000000-0000-0000-0000-000000000000
 CWD=/home/user/project
 TRANSCRIPT="/home/user/.gemini/antigravity-cli/brain/$CONV/.system_generated/logs/transcript_full.jsonl"
 CAP=$SB/cap.json
+
+# Wrappers for the timeout, signal and broken-jq tests. The sleep wrapper logs
+# every sleep pid; the stretch variant turns the watcher's 1 s sleep into 20 s
+# so a watcher left behind is visible. The jq wrapper refuses --rawfile.
+SLEEP_LOG=$SB/sleep-pids
+make_sleepbin() {
+    local dir=$1 stretch=$2
+    mkdir -p "$dir"
+    {
+        printf '%s\n' '#!/bin/sh'
+        printf 'printf "%%s\\n" "$$" >>"%s"\n' "$SLEEP_LOG"
+        if [ "$stretch" = 1 ]; then
+            printf '%s\n' 'if [ "${1:-}" = 1 ]; then set -- 20; fi'
+        fi
+        printf 'exec "%s" "$@"\n' "$REAL_SLEEP"
+    } >"$dir/sleep"
+    chmod +x "$dir/sleep"
+}
+SLEEPBIN=$SB/sleepbin
+SIGSLEEPBIN=$SB/sigsleepbin
+make_sleepbin "$SLEEPBIN" 0
+make_sleepbin "$SIGSLEEPBIN" 1
+
+make_no_rawfile_jq() {
+    local dir=$1
+    mkdir -p "$dir"
+    {
+        printf '%s\n' '#!/bin/sh'
+        printf '%s\n' 'for a in "$@"; do'
+        printf '%s\n' '    if [ "$a" = "--rawfile" ]; then'
+        printf '%s\n' '        echo "jq: --rawfile is not supported" >&2'
+        printf '%s\n' '        exit 2'
+        printf '%s\n' '    fi'
+        printf '%s\n' 'done'
+        printf 'exec "%s" "$@"\n' "$REAL_JQ"
+    } >"$dir/jq"
+    chmod +x "$dir/jq"
+}
+NORAW=$SB/jq-norawfile
+make_no_rawfile_jq "$NORAW"
+
+make_no_regex_jq() {
+    local dir=$1
+    mkdir -p "$dir"
+    {
+        printf '%s\n' '#!/bin/sh'
+        printf '%s\n' 'for a in "$@"; do'
+        printf '%s\n' '    case $a in'
+        printf '%s\n' '        *"sub("*|*"test("*)'
+        printf '%s\n' '            echo "jq: regex builtins are not available" >&2'
+        printf '%s\n' '            exit 3'
+        printf '%s\n' '            ;;'
+        printf '%s\n' '    esac'
+        printf '%s\n' 'done'
+        printf 'exec "%s" "$@"\n' "$REAL_JQ"
+    } >"$dir/jq"
+    chmod +x "$dir/jq"
+}
+NOREGEX=$SB/jq-noregex
+make_no_regex_jq "$NOREGEX"
 
 want_base() {
     jq -nc --arg ev "$1" --arg conv "$CONV" --arg cwd "$CWD" --arg tr "$TRANSCRIPT" \
@@ -78,9 +150,9 @@ run_shim() {
     shift 2
     : >"$SB/err"
     if [ -n "$cd_dir" ]; then
-        out=$(cd "$cd_dir" && PLUGIN_ROOT="${PLUGIN_ROOT-}" "$SHIM" "$event" "$@" <"$input" 2>"$SB/err")
+        out=$(cd "$cd_dir" && PLUGIN_ROOT="${PLUGIN_ROOT-}" "${SHIM_RUN[@]}" "$event" "$@" <"$input" 2>"$SB/err")
     else
-        out=$(PLUGIN_ROOT="${PLUGIN_ROOT-}" "$SHIM" "$event" "$@" <"$input" 2>"$SB/err")
+        out=$(PLUGIN_ROOT="${PLUGIN_ROOT-}" "${SHIM_RUN[@]}" "$event" "$@" <"$input" 2>"$SB/err")
     fi
     rc=$?
     err=$(<"$SB/err")
@@ -96,7 +168,7 @@ reply_run() {
         run_shim "$1" "$2" sh "$SCRIPTS/reply.sh"
 }
 
-echo "agent-hook-shim"
+run_main_cases() {
 
 # --- fixtures: Antigravity input to Claude input ------------------------------
 
@@ -297,6 +369,18 @@ want='{"decision":"ask"}'
 check "PreToolUse permissionDecision ask replies ask" \
     '[[ $rc == 0 ]] && same_json "$out" "$want"'
 
+printf '%s' '{"continue":false,"stopReason":"do not deploy yet"}' >"$SB/continue-false.json"
+reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" "$SB/continue-false.json" /dev/null 0
+want=$(jq -nc --arg r 'do not deploy yet' '{decision:"deny",reason:$r}')
+check "PreToolUse continue false replies deny with stopReason" \
+    '[[ $rc == 0 ]] && same_json "$out" "$want"'
+
+printf '%s' '{"continue":false}' >"$SB/continue-false-bare.json"
+reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" "$SB/continue-false-bare.json" /dev/null 0
+want='{"decision":"deny","reason":"blocked by hook"}'
+check "PreToolUse continue false without stopReason replies deny with fallback reason" \
+    '[[ $rc == 0 ]] && same_json "$out" "$want"'
+
 printf 'blocked: no --no-verify\n' >"$SB/deny-err.txt"
 reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" /dev/null "$SB/deny-err.txt" 2
 want=$(jq -nc --arg r 'blocked: no --no-verify' '{decision:"deny",reason:$r}')
@@ -348,6 +432,124 @@ SHIM_TIMEOUT=1 run_shim Stop "$FIXTURES/Stop.json" sh "$SCRIPTS/slow.sh" 5
 want='{}'
 check "Stop timeout at SHIM_TIMEOUT=1 replies {}" \
     '[[ $rc == 0 ]] && same_json "$out" "$want"'
+
+# --- broken jq: no --rawfile, no regex builtins, and fail closed on deny -----
+
+PATH="$NORAW:$PATH" reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" /dev/null /dev/null 0
+want='{"decision":"allow"}'
+check "jq without --rawfile: PreToolUse allow still replies allow" \
+    '[[ $rc == 0 ]] && same_json "$out" "$want"'
+
+printf 'hook denial\n' >"$SB/fc-err.txt"
+PATH="$NORAW:$PATH" reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" /dev/null "$SB/fc-err.txt" 2
+want='{"decision":"deny","reason":"blocked by hook"}'
+check "jq without --rawfile: exit 2 on PreToolUse fails closed to deny" \
+    '[[ $rc == 0 ]] && same_json "$out" "$want"'
+
+printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"do not run that"}}' >"$SB/fc-deny.json"
+PATH="$NORAW:$PATH" reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" "$SB/fc-deny.json" /dev/null 0
+want='{"decision":"deny","reason":"blocked by hook"}'
+check "jq without --rawfile: stdout deny on PreToolUse fails closed to deny" \
+    '[[ $rc == 0 ]] && same_json "$out" "$want"'
+
+printf '%s' '{"decision":"block","reason":"tests failed"}' >"$SB/fc-stopblock.json"
+PATH="$NORAW:$PATH" reply_run Stop "$FIXTURES/Stop.json" "$SB/fc-stopblock.json" /dev/null 0
+want='{"decision":"continue","reason":"blocked by hook"}'
+check "jq without --rawfile: Stop block fails closed to continue" \
+    '[[ $rc == 0 ]] && same_json "$out" "$want"'
+
+PATH="$NORAW:$PATH" reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" "$SB/continue-false.json" /dev/null 0
+want='{"decision":"deny","reason":"blocked by hook"}'
+check "jq without --rawfile: continue false on PreToolUse fails closed to deny" \
+    '[[ $rc == 0 ]] && same_json "$out" "$want"'
+
+printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"regexeless deny"}}' >"$SB/noregex-deny.json"
+PATH="$NOREGEX:$PATH" reply_run PreToolUse "$FIXTURES/PreToolUse-run_command.json" "$SB/noregex-deny.json" /dev/null 0
+want=$(jq -nc --arg r 'regexeless deny' '{decision:"deny",reason:$r}')
+check "jq without regex builtins: reply is built without sub or test" \
+    '[[ $rc == 0 ]] && same_json "$out" "$want"'
+
+# A fast hook must not stall on the timeout watcher, and the watcher must not
+# leave a sleep behind holding stdout open.
+fix1_fast=1
+rm -f "$SLEEP_LOG"
+for _ in $(seq 1 30); do
+    t0=$(date +%s)
+    out=$(PATH="$SLEEPBIN:$PATH" SHIM_TIMEOUT=5 "${SHIM_RUN[@]}" \
+        PreToolUse true <"$FIXTURES/PreToolUse-run_command.json" 2>"$SB/err" | cat)
+    rc=$?
+    t1=$(date +%s)
+    err=$(<"$SB/err")
+    if [ $((t1 - t0)) -ge 2 ]; then
+        fix1_fast=0
+        break
+    fi
+    if ! same_json "$out" '{"decision":"allow"}'; then
+        fix1_fast=0
+    fi
+done
+check "fast hook with SHIM_TIMEOUT=5 piped through cat: 30 runs each under 2 s" \
+    '[[ $fix1_fast == 1 ]]'
+# Poll briefly for init to reap killed sleeps, but well under the watcher's
+# 1 s step so a sleep the shim left running is still visible.
+sleep_pids_alive() {
+    local p left=""
+    [ -f "$SLEEP_LOG" ] || return 0
+    while read -r p; do
+        [ -n "$p" ] || continue
+        if kill -0 "$p" 2>/dev/null; then
+            left="$left $p"
+        fi
+    done <"$SLEEP_LOG"
+    printf '%s' "${left# }"
+}
+left=""
+for _ in 1 2 3; do
+    left=$(sleep_pids_alive)
+    [ -n "$left" ] || break
+    sleep 0.05
+done
+check "fast hook runs leave no sleep started by the shim running" \
+    '[[ -z $left ]]'
+
+# HUP, INT and TERM kill the hook and the watcher before the shim exits.
+for sig_spec in TERM:143 INT:130 HUP:129; do
+    sig_name=${sig_spec%%:*}
+    sig_want=${sig_spec##*:}
+    rm -f "$SB/hook.pid" "$SB/sig.out" "$SB/sig.err" "$SLEEP_LOG"
+    set -m
+    PATH="$SIGSLEEPBIN:$PATH" HOOK_PID_FILE="$SB/hook.pid" SHIM_TIMEOUT=5 \
+        "${SHIM_RUN[@]}" PreToolUse sh "$SCRIPTS/slow.sh" 10 \
+        <"$FIXTURES/PreToolUse-run_command.json" >"$SB/sig.out" 2>"$SB/sig.err" &
+    shim_pid=$!
+    set +m
+    i=0
+    while [ ! -s "$SB/hook.pid" ] && [ "$i" -lt 100 ]; do
+        sleep 0.05
+        i=$((i + 1))
+    done
+    hook_pid=$(cat "$SB/hook.pid" 2>/dev/null)
+    kill -"$sig_name" "$shim_pid" 2>/dev/null
+    wait "$shim_pid" 2>/dev/null
+    rc=$?
+    hook_alive=1
+    left=""
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        hook_alive=0
+        [ -n "$hook_pid" ] && kill -0 "$hook_pid" 2>/dev/null && hook_alive=1
+        left=$(sleep_pids_alive)
+        [ "$hook_alive" = 0 ] && [ -z "$left" ] && break
+        sleep 0.05
+    done
+    if [ -n "$left" ]; then
+        for p in $left; do kill "$p" 2>/dev/null || :; done
+    fi
+    out=$(cat "$SB/sig.out" 2>/dev/null)
+    err=$(cat "$SB/sig.err" 2>/dev/null)
+    missing=""
+    check "SIG$sig_name kills the hook and the watcher and exits $sig_want" \
+        '[[ $rc == "$sig_want" && -n $hook_pid && $hook_alive == 0 && -z $left ]]'
+done
 
 # --- hostile input ------------------------------------------------------------
 
@@ -425,17 +627,35 @@ check "PostToolUse update_steps replies {} without running the script" \
 
 NOJQ=$SB/nojq
 mkdir -p "$NOJQ"
+for tool in cat mktemp rm rmdir sleep sh dash; do
+    tool_path=$(type -P "$tool" 2>/dev/null) || continue
+    ln -sf "$tool_path" "$NOJQ/$tool"
+done
 PATH=$NOJQ run_shim PreToolUse "$FIXTURES/PreToolUse-run_command.json" sh "$SCRIPTS/reply.sh"
 want='{"decision":"allow"}'
 check "missing jq: PreToolUse replies allow" \
     '[[ $rc == 0 ]] && same_json "$out" "$want"'
-check "missing jq: one stderr line" \
-    '[[ $rc == 0 && -n $err ]] && [[ $(printf "%s\n" "$err" | wc -l | tr -d " ") == 1 ]]'
+check "missing jq: one stderr line naming jq" \
+    '[[ $rc == 0 && -n $err ]] && [[ $(printf "%s\n" "$err" | wc -l | tr -d " ") == 1 ]] && [[ $err == *jq* ]]'
 
 PATH=$NOJQ run_shim SessionStart "$FIXTURES/SessionStart.json" sh "$SCRIPTS/reply.sh"
 want='{}'
 check "missing jq: other events reply {}" \
     '[[ $rc == 0 ]] && same_json "$out" "$want"'
+
+}
+
+echo "agent-hook-shim"
+set_shim_run
+run_main_cases
+if command -v dash >/dev/null 2>&1; then
+    echo
+    echo "agent-hook-shim under dash"
+    suite="[dash] "
+    SHIM_SH=dash set_shim_run
+    run_main_cases
+    suite=""
+fi
 
 # --- POSIX syntax and ShellCheck ----------------------------------------------
 

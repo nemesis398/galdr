@@ -39,8 +39,10 @@ A hook entry in an Antigravity `hooks.json` looks like this:
 The shim always exits 0 with one JSON object on stdout, except that a hook's
 deny or block is passed through as a deny or continue reply. `SHIM_TIMEOUT`
 sets the script timeout in seconds (default 55); a timed-out script gets the
-non-blocking reply and one stderr line. Keep the `hooks.json` timeout above
-`SHIM_TIMEOUT` so the shim's own timeout fires first.
+non-blocking reply and one stderr line. A hook's `timeout` in `hooks.json`
+must be larger than `SHIM_TIMEOUT`: otherwise `agy` kills the shim first, and
+an empty `PreToolUse` reply denies. On a timeout only the hook's own process
+is killed, not processes it started.
 
 ## Input built for the script
 
@@ -84,6 +86,12 @@ Antigravity's tool names and argument fields map to Claude's:
 running the script. Any other tool passes through with its own name and its
 `args` object as `tool_input`.
 
+Antigravity also has the tools `replace_file_content` and `write_to_file`
+(seen in its matcher translation; their arguments were not captured). The
+shim passes them through under their own names, so a guard written for Claude
+Code that matches `Edit|Write` must also match `replace_file_content` and
+`write_to_file`.
+
 ## Reply translation
 
 The shim reads the script's exit status, stdout and stderr:
@@ -96,6 +104,7 @@ The shim reads the script's exit status, stdout and stderr:
 | `ask` (`permissionDecision` or `decision`) | `{"decision":"ask"}` |
 | exit 2 with stderr, `permissionDecision: deny`, or `decision: block` on `PreToolUse` | `{"decision":"deny","reason": ...}` |
 | exit 2 with stderr, `permissionDecision: deny`, or `decision: block` on `Stop` | `{"decision":"continue","reason": ...}` |
+| `{"continue":false}` on `PreToolUse` | `{"decision":"deny","reason": ...}` with `stopReason` or `"blocked by hook"` |
 | exit 2, deny or block on the other events | `{}` |
 | other events without a deny or block | `{}` |
 | crash (exit status other than 0 or 2), timeout, unreadable input, missing `jq` | `{"decision":"allow"}` on `PreToolUse`, `{}` otherwise |
@@ -105,6 +114,15 @@ stderr is empty. For a JSON deny or block it is
 `hookSpecificOutput.permissionDecisionReason` or `reason`, falling back to
 stderr and then `"blocked by hook"`. Plain stdout has trailing newlines
 trimmed; internal newlines and Unicode are kept.
+
+On `UserPromptSubmit`, a hook that exits 2 still gets `{}`: `agy` has no reply
+that blocks the prompt from `PreInvocation`, unlike Claude Code.
+
+If the shim cannot build the reply (for example an old `jq` without
+`--rawfile`) and the hook exited 2 or printed a deny, block or
+`"continue":false`, it fails closed: `{"decision":"deny","reason":"blocked by
+hook"}` on `PreToolUse` and `{"decision":"continue","reason":"blocked by
+hook"}` on `Stop`. Otherwise it prints the non-blocking reply.
 
 The Stop `continue` reply and the `ask` reply have not been seen working in
 `agy` yet: no capture proves either shape. Everything else in the table is
@@ -178,6 +196,8 @@ bash plugins/galdr/shim/tests/agent-hook-shim.test.sh
 
 It covers every captured fixture, every reply form, crashes, a timeout,
 hostile input (empty stdin, malformed JSON, a 1 MB prompt, Unicode and
-newlines, quotes), a missing `jq`, the pass-over cases, `dash -n` when `dash`
-is installed, `shellcheck -s sh` when `shellcheck` is installed, and
-`check-vendored.sh`.
+newlines, quotes), a missing `jq`, a broken `jq`, the pass-over cases, signals,
+`dash -n` when `dash` is installed, `shellcheck -s sh` when `shellcheck` is
+installed, and `check-vendored.sh`. When `dash` is on `PATH` the main cases
+also run with the shim under `dash`; `SHIM_SH` selects another shell for the
+shim (default: run the file directly).

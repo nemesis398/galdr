@@ -61,10 +61,30 @@ out_file=$tmpdir/out
 err_file=$tmpdir/err
 timedout_file=$tmpdir/timedout
 
-trap 'rm -f "$in_file" "$claude_file" "$out_file" "$err_file" "$timedout_file" 2>/dev/null; rmdir "$tmpdir" 2>/dev/null; :' 0
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
+# shellcheck disable=SC2329
+cleanup() {
+    rm -f "$in_file" "$claude_file" "$out_file" "$err_file" "$timedout_file" 2>/dev/null
+    rmdir "$tmpdir" 2>/dev/null
+    :
+}
+
+# shellcheck disable=SC2329
+on_signal() {
+    if [ -n "${watch_pid:-}" ]; then
+        kill "$watch_pid" 2>/dev/null || :
+        wait "$watch_pid" 2>/dev/null || :
+    fi
+    if [ -n "${cmd_pid:-}" ]; then
+        kill "$cmd_pid" 2>/dev/null || :
+        wait "$cmd_pid" 2>/dev/null || :
+    fi
+    exit "$1"
+}
+
+trap cleanup 0
+trap 'on_signal 129' HUP
+trap 'on_signal 130' INT
+trap 'on_signal 143' TERM
 
 cat >"$in_file" 2>/dev/null
 
@@ -167,21 +187,48 @@ cmd_pid=$!
 
 (
     sleeper_pid=
-    trap 'if [ -n "$sleeper_pid" ]; then kill "$sleeper_pid" 2>/dev/null; fi; exit 0' TERM INT HUP
-    sleep "$timeout_secs" &
-    sleeper_pid=$!
-    wait "$sleeper_pid" 2>/dev/null || exit 0
-    if kill -TERM "$cmd_pid" 2>/dev/null; then
-        : >"$timedout_file"
+    stop=0
+    trap 'stop=1; if [ -n "${sleeper_pid:-}" ]; then kill -KILL "$sleeper_pid" 2>/dev/null; fi' TERM INT HUP
+    elapsed=0
+    while [ "$stop" -eq 0 ] && [ "$elapsed" -lt "$timeout_secs" ]; do
+        if ! kill -0 "$cmd_pid" 2>/dev/null; then
+            exit 0
+        fi
         sleep 1 &
         sleeper_pid=$!
+        if [ "$stop" -ne 0 ]; then
+            kill -KILL "$sleeper_pid" 2>/dev/null || :
+            wait "$sleeper_pid" 2>/dev/null || :
+            exit 0
+        fi
         wait "$sleeper_pid" 2>/dev/null || :
-        kill -KILL "$cmd_pid" 2>/dev/null || :
+        sleeper_pid=
+        elapsed=$((elapsed + 1))
+    done
+    if [ "$stop" -ne 0 ]; then
+        exit 0
     fi
-) &
+    if kill -0 "$cmd_pid" 2>/dev/null; then
+        if kill -TERM "$cmd_pid" 2>/dev/null; then
+            : >"$timedout_file"
+            sleep 1 &
+            sleeper_pid=$!
+            if [ "$stop" -ne 0 ]; then
+                kill -KILL "$sleeper_pid" 2>/dev/null || :
+                exit 0
+            fi
+            wait "$sleeper_pid" 2>/dev/null || :
+            sleeper_pid=
+            if [ "$stop" -ne 0 ]; then
+                exit 0
+            fi
+            kill -KILL "$cmd_pid" 2>/dev/null || :
+        fi
+    fi
+) </dev/null >/dev/null 2>&1 &
 watch_pid=$!
 
-wait "$cmd_pid"
+wait "$cmd_pid" 2>/dev/null
 exit_code=$?
 kill "$watch_pid" 2>/dev/null || :
 wait "$watch_pid" 2>/dev/null || :
@@ -198,12 +245,29 @@ if [ "$exit_code" -ne 0 ] && [ "$exit_code" -ne 2 ]; then
     exit 0
 fi
 
+hook_denied() {
+    [ "$exit_code" -eq 2 ] && return 0
+    if jq -e --arg event "$event" '
+        def tobj: if type == "object" then . else {} end;
+        (.hookSpecificOutput | tobj) as $hso
+        | (($hso.permissionDecision // .permissionDecision) == "deny")
+          or (.decision == "block")
+          or ($event == "PreToolUse" and .continue == false)
+    ' "$out_file" >/dev/null 2>&1; then
+        return 0
+    fi
+    return 1
+}
+
 if ! reply=$(jq -c -n \
     --arg event "$event" \
     --argjson status "$exit_code" \
     --rawfile out "$out_file" \
     --rawfile errtext "$err_file" '
-    def trimnl: sub("[\r\n]+$"; "");
+    def trimnl:
+      if type != "string" then ""
+      elif endswith("\n") or endswith("\r") then .[0:-1] | trimnl
+      else . end;
     def nonempty: if type == "string" then length > 0 else false end;
     def deny_reply($ev; $reason):
       if $ev == "PreToolUse" then {decision: "deny", reason: $reason}
@@ -227,6 +291,10 @@ if ! reply=$(jq -c -n \
           if ($r | nonempty) then $r
           elif $err != "" then $err
           else "blocked by hook" end)
+      elif $event == "PreToolUse" and $obj.continue == false then
+        deny_reply($event;
+          if ($obj.stopReason | nonempty) then $obj.stopReason
+          else "blocked by hook" end)
       elif $pd == "ask" or $decision == "ask" then
         {decision: "ask"}
       elif $event == "SessionStart" or $event == "UserPromptSubmit" then
@@ -244,7 +312,15 @@ if ! reply=$(jq -c -n \
       end
 ' 2>/dev/null); then
     errline "could not build the reply"
-    nonblocking_reply "$event"
+    if hook_denied; then
+        case $event in
+            PreToolUse) printf '%s\n' '{"decision":"deny","reason":"blocked by hook"}' ;;
+            Stop) printf '%s\n' '{"decision":"continue","reason":"blocked by hook"}' ;;
+            *) nonblocking_reply "$event" ;;
+        esac
+    else
+        nonblocking_reply "$event"
+    fi
     exit 0
 fi
 

@@ -23,7 +23,7 @@ fi
 # Canonical sha256 by version. Add a row when the shim changes.
 canonical_sha() {
     case $1 in
-        1) printf '%s\n' '1b14c2e25b398c17c93f79bb7ec22e5175564c48ce16811081a5ece39686f5bf' ;;
+        1) printf '%s\n' 'ee52fe593e66838101689cf51d491eb40e2fe92f5d9114504416cdb946d021b4' ;;
         *) return 1 ;;
     esac
 }
