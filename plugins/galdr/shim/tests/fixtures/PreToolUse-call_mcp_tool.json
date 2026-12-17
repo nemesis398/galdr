@@ -1,0 +1,25 @@
+{
+  "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/00000000-0000-0000-0000-000000000000",
+  "conversationId": "00000000-0000-0000-0000-000000000000",
+  "cwd": "/home/user/project",
+  "hookEventName": "PreToolUse",
+  "lastUserInput": "(the user prompt)",
+  "modelName": "gemini-4-neon-high",
+  "stepIdx": 20,
+  "toolCall": {
+    "args": {
+      "Arguments": {
+        "libraryName": "nixpkgs",
+        "query": "nixpkgs"
+      },
+      "ServerName": "context7",
+      "ToolName": "resolve-library-id"
+    },
+    "id": "call_0",
+    "name": "call_mcp_tool"
+  },
+  "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/00000000-0000-0000-0000-000000000000/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "/home/user/project"
+  ]
+}
