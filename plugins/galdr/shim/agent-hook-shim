@@ -286,6 +286,7 @@ if ! reply=$(jq -c -n \
     | ($obj.hookSpecificOutput | if type == "object" then . else {} end) as $hso
     | ($hso.permissionDecision // $obj.permissionDecision // null) as $pd
     | ($obj.decision // null) as $decision
+    | ($hso.permissionDecisionReason // $obj.reason // null) as $r
     | ($out | trimnl) as $plain
     | ($errtext | trimnl) as $err
     | if $status == 2 then
@@ -294,8 +295,7 @@ if ! reply=$(jq -c -n \
           elif $plain != "" then $plain
           else "blocked by hook" end)
       elif $pd == "deny" or $decision == "block" then
-        ($hso.permissionDecisionReason // $obj.reason // null) as $r
-        | deny_reply($event;
+        deny_reply($event;
           if ($r | nonempty) then $r
           elif $err != "" then $err
           else "blocked by hook" end)
@@ -305,13 +305,11 @@ if ! reply=$(jq -c -n \
           else "blocked by hook" end)
       elif $event == "PreToolUse"
            and (($hso | has("updatedInput")) or ($obj | has("updatedInput"))) then
-        ($hso.permissionDecisionReason // $obj.reason // null) as $r
-        | deny_reply($event;
+        deny_reply($event;
           if ($r | nonempty) then $r
           else "the hook rewrote the tool input, which Antigravity cannot apply" end)
       elif $pd == "ask" or $decision == "ask" then
-        ($hso.permissionDecisionReason // $obj.reason // null) as $r
-        | {decision: "deny_unless_prior_grant",
+        {decision: "deny_unless_prior_grant",
            reason:
              (if ($r | nonempty) then $r
               elif $err != "" then $err
