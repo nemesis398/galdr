@@ -21,6 +21,7 @@ Call it as `bash "${CLAUDE_SKILL_DIR}/../../setup/setup.sh" <command> ...`. Its 
 on stdout, messages are on stderr. Never edit a config file or `settings.json`
 yourself, and never ask for, print or write a secret. Run the script alone: no pipe,
 redirect or `&&`, or the call needs a permission prompt.
+Antigravity's tool names map to Claude Code's as listed in `references/antigravity-tools.md`.
 
 ## 1. Survey
 

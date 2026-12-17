@@ -1,5 +1,5 @@
 #!/bin/sh
-# agent-hook-shim v1, canonical: galdr/plugins/galdr/shim
+# agent-hook-shim v2, canonical: galdr/plugins/galdr/shim
 #
 # Runs a Claude Code hook under Antigravity: translates Antigravity's hook
 # input to Claude's, runs <command> [args...] with that JSON on its stdin, and
@@ -310,7 +310,13 @@ if ! reply=$(jq -c -n \
           if ($r | nonempty) then $r
           else "the hook rewrote the tool input, which Antigravity cannot apply" end)
       elif $pd == "ask" or $decision == "ask" then
-        {decision: "ask"}
+        ($hso.permissionDecisionReason // $obj.reason // null) as $r
+        | {decision: "deny_unless_prior_grant",
+           reason:
+             (if ($r | nonempty) then $r
+              elif $err != "" then $err
+              else "the hook asked for confirmation, which Antigravity refuses unless an allow rule grants it"
+              end)}
       elif $event == "SessionStart" or $event == "UserPromptSubmit" then
         if ($hso.additionalContext | nonempty) then
           {injectSteps: [{userMessage: $hso.additionalContext}]}

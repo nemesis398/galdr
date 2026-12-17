@@ -177,6 +177,38 @@ Every file it changes is copied first to
 asks for a secret: the Plane token stays the variable `PLANE_API_TOKEN`. A file
 that links into the Nix store is left alone. Restart Claude Code afterwards.
 
+## Antigravity
+
+Antigravity (`agy`) installs the plugin from this repository's `plugins/galdr`
+folder:
+
+```text
+agy plugin install https://github.com/nemesis398/galdr/tree/main/plugins/galdr
+```
+
+The plugin ships `.antigravity-plugin/plugin.json` beside `.claude-plugin/`
+and a root `hooks.json` in Antigravity's form, keyed by `galdr`. Antigravity
+runs only that root file:
+
+| Event | Hook | Runs in Antigravity |
+| --- | --- | --- |
+| SessionStart | `session-preflight` | yes, through `shim/agent-hook-shim` |
+| SessionStart | `ssh-sockets` | yes, through `shim/agent-hook-shim` |
+| PreToolUse, matcher `search_web` | `web-route` | yes, through `shim/agent-hook-shim` |
+| PostToolUse, matcher `edit_file\|write_file` | `plan-track` | yes, through `shim/agent-hook-shim` |
+| SessionStart | `prune-claude-tmp` | no, Claude Code only |
+| SessionStart | `statusline-link` | no, Claude Code only |
+| WorktreeCreate | `worktree-create` | no, Antigravity has no such event |
+| WorktreeRemove | `worktree-remove` | no, Antigravity has no such event |
+| SubagentStop | `worktree-subagent-stop` | no, Antigravity has no such event |
+
+The shim translates Antigravity's hook input and replies to Claude Code's
+form; its [`README.md`](shim/README.md) holds the tool map and the reply
+shapes. The status line itself is a Claude Code setting and is not configured
+in Antigravity. The `/galdr:setup` skill's
+[`references/antigravity-tools.md`](skills/setup/references/antigravity-tools.md)
+lists Antigravity's tool names.
+
 ## Tests
 
 Each script has a test beside it, run with bash and no arguments:

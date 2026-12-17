@@ -27,14 +27,24 @@ A hook entry in an Antigravity `hooks.json` looks like this:
   "galdr": {
     "PreToolUse": [
       {
-        "type": "command",
-        "command": "./shim/agent-hook-shim PreToolUse bash hooks/web-route.sh",
-        "timeout": 60
+        "matcher": "search_web",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh ./shim/agent-hook-shim PreToolUse bash hooks/web-route.sh",
+            "timeout": 60
+          }
+        ]
       }
     ]
   }
 }
 ```
+
+The tool events `PreToolUse` and `PostToolUse` take that grouped shape;
+`SessionStart`, `PreInvocation` and `Stop` take flat entries with `type`,
+`command` and `timeout`. `docs/antigravity-adapters.md` has the live shapes and
+what `agy plugin validate --strict` checks.
 
 The shim always exits 0 with one JSON object on stdout, except that a hook's
 deny or block is passed through as a deny or continue reply. `SHIM_TIMEOUT`
@@ -103,7 +113,7 @@ The shim reads the script's exit status, stdout and stderr:
 | empty stdout or a JSON object without `additionalContext` on those events | `{}` |
 | `PreToolUse` without a deny or ask | `{"decision":"allow"}` |
 | `PreToolUse` reply with `updatedInput` (`hookSpecificOutput` or top level) | `{"decision":"deny","reason": ...}` with the hook's reason or `"the hook rewrote the tool input, which Antigravity cannot apply"` |
-| `ask` (`permissionDecision` or `decision`) | `{"decision":"ask"}` |
+| `ask` (`permissionDecision` or `decision`) | `{"decision":"deny_unless_prior_grant","reason": ...}` |
 | exit 2 with stderr, `permissionDecision: deny`, or `decision: block` on `PreToolUse` | `{"decision":"deny","reason": ...}` |
 | exit 2 with stderr, `permissionDecision: deny`, or `decision: block` on `Stop` | `{"decision":"continue","reason": ...}` |
 | `{"continue":false}` on `PreToolUse` | `{"decision":"deny","reason": ...}` with `stopReason` or `"blocked by hook"` |
@@ -114,8 +124,14 @@ The shim reads the script's exit status, stdout and stderr:
 The `reason` for exit 2 is stderr, trimmed of trailing newlines, or stdout if
 stderr is empty. For a JSON deny or block it is
 `hookSpecificOutput.permissionDecisionReason` or `reason`, falling back to
-stderr and then `"blocked by hook"`. Plain stdout has trailing newlines
-trimmed; internal newlines and Unicode are kept.
+stderr and then `"blocked by hook"`. An `ask` becomes Antigravity's
+`deny_unless_prior_grant`, which refuses the call unless an allow rule grants
+it, with the hook's reason (`hookSpecificOutput.permissionDecisionReason` or
+`reason`), falling back to stderr and then `"the hook asked for confirmation,
+which Antigravity refuses unless an allow rule grants it"`. Antigravity's own
+`ask` runs the command silently under `always-proceed`, so the shim never
+sends it. Plain stdout has trailing newlines trimmed; internal newlines and
+Unicode are kept.
 
 On `UserPromptSubmit`, a hook that exits 2 still gets `{}`: `agy` has no reply
 that blocks the prompt from `PreInvocation`, unlike Claude Code.
@@ -131,10 +147,10 @@ at the top level) becomes a deny, because `agy` has no way to apply a
 rewritten tool input and running the original would ignore the hook. An
 explicit deny still wins as a deny.
 
-The Stop `continue` reply, the `ask` reply and the `stop_hook_active` input
-have not been seen working in `agy` yet: no capture proves any of them.
-Everything else in the table is implemented from the captured protocol
-(`tests/fixtures/`), and
+The Stop `continue` reply and the `stop_hook_active` input have not been seen
+working in `agy` yet: no capture proves either of them. Everything else in the
+table is implemented from the captured protocol (`tests/fixtures/`) and, for
+`deny_unless_prior_grant`, from the live probe of `agy` 1.5.32.
 `PreToolUse` must answer `{"decision":"allow"}` to allow (an empty `{}` denies
 every tool call in `agy`).
 
@@ -183,7 +199,7 @@ The canonical shim is `galdr/plugins/galdr/shim/agent-hook-shim`, with its
 version in `VERSION` and the version in the second line of the shim:
 
 ```text
-# agent-hook-shim v1, canonical: galdr/plugins/galdr/shim
+# agent-hook-shim v2, canonical: galdr/plugins/galdr/shim
 ```
 
 Other repositories copy the file unchanged into their own tree. Beside the
