@@ -1,0 +1,23 @@
+{
+  "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/00000000-0000-0000-0000-000000000000",
+  "conversationId": "00000000-0000-0000-0000-000000000000",
+  "cwd": "/home/user/project",
+  "error": "",
+  "hookEventName": "PostToolUse",
+  "lastUserInput": "(the user prompt)",
+  "modelName": "gemini-4-neon-high",
+  "stepIdx": 12,
+  "toolCall": {
+    "args": {
+      "CommandLine": "echo hi",
+      "WaitMsBeforeAsync": 5000,
+      "toolSummary": "Print hi to stdout"
+    },
+    "id": "call_0",
+    "name": "run_command"
+  },
+  "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/00000000-0000-0000-0000-000000000000/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "/home/user/project"
+  ]
+}

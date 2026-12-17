@@ -67,7 +67,7 @@ jobs:
           # Every test file runs, and the step fails after the last one if
           # any failed, so one red file does not hide the others.
           failed=()
-          for t in plugins/galdr/hooks/tests/*.test.sh plugins/galdr/setup/tests/*.test.sh plugins/galdr/statusline/tests/*.test.sh; do
+          for t in plugins/galdr/hooks/tests/*.test.sh plugins/galdr/setup/tests/*.test.sh plugins/galdr/statusline/tests/*.test.sh plugins/galdr/shim/tests/*.test.sh; do
             [ -f "$t" ] || continue
             bash "$t" || failed+=("$t")
           done

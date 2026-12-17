@@ -1,0 +1,23 @@
+{
+  "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/00000000-0000-0000-0000-000000000000",
+  "conversationId": "00000000-0000-0000-0000-000000000000",
+  "cwd": "/home/user/project",
+  "error": "",
+  "hookEventName": "PostToolUse",
+  "lastUserInput": "(the user prompt)",
+  "modelName": "gemini-4-neon-high",
+  "stepIdx": 6,
+  "toolCall": {
+    "args": {
+      "Path": "/home/user/project/notes.txt",
+      "Replacement": "hello from the recon!",
+      "Target": "hello from the recon"
+    },
+    "id": "call_0",
+    "name": "edit_file"
+  },
+  "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/00000000-0000-0000-0000-000000000000/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "/home/user/project"
+  ]
+}

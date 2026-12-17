@@ -1,0 +1,50 @@
+{
+  "artifactDirectoryPath": "/home/user/.gemini/antigravity-cli/brain/00000000-0000-0000-0000-000000000000",
+  "conversationId": "00000000-0000-0000-0000-000000000000",
+  "cwd": "/home/user/project",
+  "error": "",
+  "hookEventName": "PostToolUse",
+  "lastUserInput": "(the user prompt)",
+  "modelName": "gemini-4-neon-high",
+  "stepIdx": 2,
+  "toolCall": {
+    "args": {
+      "steps": [
+        {
+          "status": "in_progress",
+          "title": "Read notes.txt"
+        },
+        {
+          "status": "pending",
+          "title": "Edit notes.txt with exclamation mark"
+        },
+        {
+          "status": "pending",
+          "title": "Create new.txt with x"
+        },
+        {
+          "status": "pending",
+          "title": "Run echo hi command"
+        },
+        {
+          "status": "pending",
+          "title": "Search NixOS 26.11 release date"
+        },
+        {
+          "status": "pending",
+          "title": "Resolve nixpkgs via context7 MCP"
+        },
+        {
+          "status": "pending",
+          "title": "Run false command"
+        }
+      ]
+    },
+    "id": "call_0",
+    "name": "update_steps"
+  },
+  "transcriptPath": "/home/user/.gemini/antigravity-cli/brain/00000000-0000-0000-0000-000000000000/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "/home/user/project"
+  ]
+}
