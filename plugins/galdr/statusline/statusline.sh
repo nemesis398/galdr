@@ -17,7 +17,7 @@
 # (8 characters) only next to bg.
 #
 # The plan is the one plan-track.sh (a PostToolUse hook) last saw this
-# session edit: it writes the plan's path to
+# session change: it writes the plan's path to
 # ${XDG_STATE_HOME:-~/.local/state}/galdr/plan/<session id>. The id is the
 # cleaned one, so the read stays in that directory. Of the plan, at most the
 # first 40 lines are read, up to the frontmatter's closing ---, for

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `galdr`: the new PreToolUse hook `cmd-guard` refuses Bash commands whose shape is known to hang: loops that wait for an own job, `pgrep -f` in a loop, a reader on the open stdin that a heredoc leaves, long foreground sleeps, network calls without a time limit, a signed commit while the SSH agent is locked, and firewalld calls that raise a password dialog. A push that needs a tap on a security key opens Claude Code's permission prompt first. It notes slow commands that hide their progress. It needs `python3` and does nothing without it.
+- `galdr`: `plan-track` also records a plan that a Bash call changes (`sed`, a heredoc, a script), when the command names the plan or its folder and the file changed while the command ran. A command that changes the plan and then fails counts too. In Antigravity it still tracks edits and writes only.
 
 ## 0.10.0 - 2026-12-17
 

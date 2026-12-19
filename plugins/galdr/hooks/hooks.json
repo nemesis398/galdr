@@ -1,5 +1,5 @@
 {
-  "description": "galdr: prune dead Claude temp folders, a session preflight, WebSearch routed to SearXNG, a guard against Bash commands that hang, the plan a session edits and the SSH master sockets tracked for the status line, a version-free link to the status line, and provisioned git worktrees",
+  "description": "galdr: prune dead Claude temp folders, a session preflight, WebSearch routed to SearXNG, a guard against Bash commands that hang, the plan a session changes and the SSH master sockets tracked for the status line, a version-free link to the status line, and provisioned git worktrees",
   "hooks": {
     "SessionStart": [
       {
@@ -27,7 +27,15 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Edit|Write",
+        "matcher": "Bash|Edit|Write",
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/plan-track.sh\"", "timeout": 5 }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
         "hooks": [
           { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/plan-track.sh\"", "timeout": 5 }
         ]
