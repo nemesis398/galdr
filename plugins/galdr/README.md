@@ -1,6 +1,6 @@
 # galdr: hooks and status line
 
-The `galdr` plugin holds nine Claude Code hooks and a status line. Install it
+The `galdr` plugin holds ten Claude Code hooks and a status line. Install it
 from the galdr marketplace:
 
 ```text
@@ -24,17 +24,19 @@ a space in its path works.
 | SessionStart | `ssh-sockets` | 10 s | caches the control socket path of each SSH host in `statusline.sshHosts`, for the status line |
 | SessionStart | `statusline-link` | 5 s | keeps a link at a fixed path to the running version's status line |
 | PreToolUse, matcher `WebSearch` | `web-route` | 5 s | sends WebSearch to `searx` while SearXNG answers |
+| PreToolUse, matcher `Bash` | `cmd-guard` | 10 s | refuses a command whose shape is known to hang, and says what to run instead |
 | PostToolUse, matcher `Edit\|Write` | `plan-track` | 5 s | records the plan file a session edits, for the status line |
 | WorktreeCreate | `worktree-create` | 600 s | creates and provisions the worktree: ignored files, dependencies, the repository's setup |
 | WorktreeRemove | `worktree-remove` | 60 s | runs the repository's teardown, removes the worktree, and its branch when that is safe |
 | SubagentStop | `worktree-subagent-stop` | 30 s | sweeps idle subagent worktrees, which Claude Code never removes |
 
 Each script's header says why it exists and what it does in each case.
-`jq`, `curl`, `git`, `netbird`, `ssh`, `pnpm`, `npm` and `uv` come from your PATH.
+`jq`, `curl`, `git`, `netbird`, `ssh`, `python3`, `pnpm`, `npm` and `uv` come from
+your PATH.
 The hooks run on Linux and on macOS, where they need Homebrew's bash 4.4 or
 newer first in PATH; Homebrew's `coreutils` is optional. Under macOS's own
-bash 3.2 each hook exits at once without a word, except `statusline-link`,
-which runs there too, and `worktree-create` and `worktree-remove`, which
+bash 3.2 each hook exits at once without a word, except `statusline-link` and
+`cmd-guard`, which run there too, and `worktree-create` and `worktree-remove`, which
 fail naming the bash they need. `prune-claude-tmp` prunes only
 where `/proc` is, so on macOS it does nothing.
 `searx` is an optional command-line client for a SearXNG instance (ravnix ships
@@ -46,6 +48,37 @@ worktree's.
 
 If the same hooks are also wired in your own settings, remove those entries
 when you install the plugin, or each hook runs twice.
+
+### What cmd-guard refuses
+
+The rules come from agent commands that hung for minutes to hours. The guard
+parses the command, so a word that is only quoted, in a message or a heredoc,
+does not count.
+
+| Shape | Why, or what to run instead |
+| --- | --- |
+| a loop in the foreground that sleeps and looks at a file or a process | start the job with `run_in_background` and wait for its notice. A counted loop of at most 60 s passes |
+| `pgrep -f` in a loop | it matches the loop's own shell, so the loop never ends |
+| `cat`, `grep` or `rg` without a file, in a command that holds a heredoc | stdin is then a socket that never closes |
+| a foreground `sleep` over 60 s | `run_in_background` |
+| `curl` without `--max-time`; `ssh` or `scp` without `BatchMode=yes` and `ConnectTimeout` | a network call needs a time limit and must not prompt |
+| `git push` without `timeout` | it can wait for a person or a hook |
+| a commit signed through the SSH agent, or a push whose key is only in the agent, while `ssh-add -l` fails or does not answer in 5 s | the user has to unlock the agent, so Claude says so and stops |
+| `firewall-cmd` or a firewalld D-Bus call without `sudo` | it raises a password dialog on the user's screen |
+
+A push whose key is a security key (an `sk-` key) is not refused: the guard opens
+Claude Code's permission prompt, in auto mode too, and the push starts once you
+approve and can tap. It skips the prompt while an SSH control connection to
+the host is open, and for a push through `GIT_SSH_COMMAND` or `core.sshCommand`,
+such as one with a deploy key. Where nobody can answer a prompt, as under
+`claude -p`, the push is denied.
+
+It only adds a note, and lets the command run, for a test or build piped into
+`tail` and for a Nix or Flutter build in the foreground. It knows a job's shape
+and not its length, so any other slow command in the foreground passes without
+a word. Without `python3` the guard does nothing, and it lets through whatever it
+cannot parse. It also reads a tool named `terminal`, so another agent that
+takes Claude Code's hook format can run the same file.
 
 ## The status line
 
@@ -196,6 +229,7 @@ runs only that root file:
 | SessionStart | `ssh-sockets` | yes, through `shim/agent-hook-shim` |
 | PreToolUse, matcher `search_web` | `web-route` | yes, through `shim/agent-hook-shim` |
 | PostToolUse, matcher `edit_file\|write_file` | `plan-track` | yes, through `shim/agent-hook-shim` |
+| PreToolUse, matcher `Bash` | `cmd-guard` | no, Claude Code only |
 | SessionStart | `prune-claude-tmp` | no, Claude Code only |
 | SessionStart | `statusline-link` | no, Claude Code only |
 | WorktreeCreate | `worktree-create` | no, Antigravity has no such event |
@@ -226,7 +260,8 @@ for t in plugins/galdr/*/tests/*.test.sh; do bash "$t" || echo "FAIL $t"; done
 The hook tests run each case three times: with the GNU tools, as macOS
 without `coreutils` (BSD `stat` and `date`, no `timeout`, `setsid` or
 `flock`), and as macOS with it; `tests/lib/bsd-shims.sh` plays the two Macs.
-The exception is `prune-claude-tmp.test.sh`: it runs each case once, on
-Linux only, plus one case under the BSD shims. It needs unprivileged user
-namespaces there, and skips elsewhere;
+Two run each case once: `cmd-guard.test.sh`, whose hook uses none of those
+tools, and `prune-claude-tmp.test.sh`, on Linux only, plus one case under the
+BSD shims. The latter needs unprivileged user namespaces there, and skips
+elsewhere;
 `web-route.test.sh` needs `python3` for its fake server.

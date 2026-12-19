@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `galdr`: the new PreToolUse hook `cmd-guard` refuses Bash commands whose shape is known to hang: loops that wait for an own job, `pgrep -f` in a loop, a reader on the open stdin that a heredoc leaves, long foreground sleeps, network calls without a time limit, a signed commit while the SSH agent is locked, and firewalld calls that raise a password dialog. A push that needs a tap on a security key opens Claude Code's permission prompt first. It notes slow commands that hide their progress. It needs `python3` and does nothing without it.
+
 ## 0.10.0 - 2026-12-17
 
 - Antigravity support for the `galdr` plugin: a native manifest (`.antigravity-plugin/plugin.json`) and a root `hooks.json` run web-route, plan-track, session-preflight and ssh-sockets under `agy` through the shim.
