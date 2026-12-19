@@ -14,6 +14,11 @@
 # the hub, so cases check that a part, a deeper part and the hub record the
 # hub, and that a linked part, a linked hub and a linked hub folder do not.
 #
+# A Bash call names no file, so the hook looks for a plan that the command
+# names and that changed while it ran. Cases check both halves: a plan that
+# changed but is not named (another session's) and one that is named but did
+# not change (a cat) both record nothing.
+#
 # The hook runs with a PATH of links to the tools it may use and nothing
 # else, so a hook that starts calling an unlisted tool fails here first.
 # HOME and XDG_STATE_HOME point into the sandbox, and the config comes from
@@ -113,6 +118,23 @@ run() {
 edit() {
     jq -nc --arg s "$1" --arg f "$2" \
         '{session_id: $s, hook_event_name: "PostToolUse", tool_name: "Edit", tool_input: {file_path: $f}}'
+}
+# bash_call <command> [duration_ms]: a PostToolUse input for a Bash call that
+# ended just now.
+bash_call() {
+    jq -nc --arg s "$SID" --arg c "$1" --argjson d "${2:-20}" \
+        '{session_id: $s, hook_event_name: "PostToolUse", tool_name: "Bash",
+          tool_input: {command: $c}, tool_response: {stdout: ""}, duration_ms: $d}'
+}
+# age: every plan was last written long ago, so only what a case writes after
+# it counts as changed.
+age() { find "$PLANS" "$SB/a b" "$SB/other" -type f -exec touch -t 202601010000 {} +; }
+# minutes_ago <n> <file>: sets the file's time, in UTC so no zone matters.
+minutes_ago() {
+    local t
+    printf -v t '%(%s)T' -1
+    TZ=UTC0 printf -v t '%(%Y%m%d%H%M.%S)T' "$((t - $1 * 60))"
+    TZ=UTC0 touch -t "$t" "$2"
 }
 reset() { rm -rf "$SB/state"; }
 recorded() { [[ -f $STATE/$SID && $(<"$STATE/$SID") == "$1" ]]; }
@@ -221,6 +243,83 @@ run -- "$(edit "$SID" "$ESCP")"
 check "ignores a real *.md in plans.dir whose name holds a control character (ESC)" 'silent && nothing'
 rm -f -- "$ESCP"
 
+# --- a Bash call -----------------------------------------------------------
+
+PLAN=$PLANS/2026-11-22-galdr.md PART="$HUBD/2026-11-26-mimir – Task 18 galdr.md"
+LEAF="$DEEP/2026-11-26-mimir – 5. Deep – 5.1 Leaf.md"
+printf -- '---\n---\n' >"$PLANS/2026-11-30-other.md"
+printf -- '---\n---\n' >"$PLANS/two words.md"
+
+reset; age; touch "$PLAN"
+run -- "$(bash_call "sed -i s/1/2/ $PLAN")"
+check "bash_records: a plan the command names and changed" 'silent && recorded "$PLAN"'
+
+reset; age; touch "$PLAN"
+run -- "$(bash_call $'cd plans\ncat >2026-11-22-galdr.md <<EOF\n\tx\nEOF')"
+check "bash_records: a name on a later line of the command, next to tabs" 'silent && recorded "$PLAN"'
+
+reset; age; touch "$PLAN"
+run -- "$(bash_call 'p=2026-11-22-galdr; sed -i s/1/2/ "$p.md"')"
+check "bash_records: the name without its .md" 'silent && recorded "$PLAN"'
+
+reset; age; touch "$PLANS/two words.md"
+run -- "$(bash_call 'sed -i s/1/2/ plans/two\ words.md')"
+check "bash_records: a name whose space is escaped" 'silent && recorded "$PLANS/two words.md"'
+
+reset; age; touch "$PLAN"
+run -- "$(bash_call "sed -i s/1/2/ $PLAN; false" | jq -c '.hook_event_name = "PostToolUseFailure" | del(.tool_response) | .error = "Exit code 1"')"
+check "bash_records: a command that failed after it changed the plan" 'silent && recorded "$PLAN"'
+
+for c in "the hub:$HUB" "a part:$PART" "a part one folder deeper:$LEAF"; do
+    reset; age; touch "${c#*:}"
+    run -- "$(bash_call 'cd plans/2026-11-26-mimir && ./tick.sh')"
+    check "bash_split: the folder's name and a change of ${c%%:*} record the hub" 'silent && recorded "$HUB"'
+done
+
+reset; age; minutes_ago 1 "$PLAN"; touch "$PLANS/2026-11-30-other.md"
+run -- "$(bash_call './tick.sh 2026-11-22-galdr 2026-11-30-other' 600000)"
+check "bash_newest: of two changed plans the newer one is recorded" \
+    'silent && recorded "$PLANS/2026-11-30-other.md"'
+
+reset; age; minutes_ago 1 "$PART"; touch "$HUBD/other.md" "$PLANS/2026-11-29-nohub/2026-11-29-nohub – a.md"
+run -- "$(bash_call './tick.sh 2026-11-26-mimir 2026-11-29-nohub' 600000)"
+check "bash_newest: newer files that belong to no plan do not hide a changed part" 'silent && recorded "$HUB"'
+
+reset; age; touch "$PLAN"
+run -- "$(bash_call 'ls -la')"
+check "bash_other_session: a plan that changed but is not named records nothing" 'silent && nothing'
+
+reset; age
+run -- "$(bash_call "cat $PLAN")"
+check "bash_read: a plan that is named but did not change records nothing" 'silent && nothing'
+
+# The start of the call is a clock time, so no time zone may shift it.
+for tz in UTC0 XXX-14 XXX12; do
+    reset; age; touch "$PLAN"
+    run TZ="$tz" -- "$(bash_call "sed -i s/1/2/ $PLAN")"
+    check "bash_timezone: TZ=$tz records a plan changed just now" 'silent && recorded "$PLAN"'
+    reset; age
+    minutes_ago 10 "$PLAN"
+    run TZ="$tz" -- "$(bash_call "cat $PLAN")"
+    check "bash_timezone: TZ=$tz ignores a plan changed ten minutes ago" 'silent && nothing'
+    run TZ="$tz" -- "$(bash_call "./slow.sh $PLAN" 900000)"
+    check "bash_timezone: TZ=$tz records it for a call that ran 15 minutes" 'silent && recorded "$PLAN"'
+done
+
+for c in "a note that is no part:$HUBD/other.md" "a subdirectory's note:$PLANS/sub/deep.md" \
+    "not a .md:$PLANS/notes.txt" "a part without its hub:$PLANS/2026-11-29-nohub/2026-11-29-nohub – a.md" \
+    "a linked file:$PLANS/linked.md" "a linked hub folder:$PLANS/2026-11-27-away/2026-11-27-away.md"; do
+    reset; age; touch "${c#*:}"
+    run -- "$(bash_call "./x.sh '${c#*:}'")"
+    check "bash_ignores: ${c%%:*}" 'silent && nothing'
+done
+
+for d in null '"20"' -5 1e300; do
+    reset; age; touch "$PLAN"
+    run -- "$(bash_call "sed -i s/1/2/ $PLAN" "$d")"
+    check "bash_no_start: duration_ms $d records nothing" 'silent && nothing'
+done
+
 # --- no plans.dir ----------------------------------------------------------
 
 for c in 'no key:{"statusline":{}}' 'a relative dir:{"plans":{"dir":"vault/plans"}}' \
@@ -287,14 +386,16 @@ check "a write prunes state files older than 30 days and keeps younger ones" \
 
 PLUGIN=${HERE%/*/*}
 mkdir -p "$SB/root space" && cp -r -- "$PLUGIN" "$SB/root space/galdr"
-CMD=$(jq -r '.hooks.PostToolUse[] | select(.matcher == "Edit|Write") | .hooks[].command' "$PLUGIN/hooks/hooks.json")
+CMD=$(jq -r '.hooks.PostToolUse[] | select(.matcher == "Bash|Edit|Write") | .hooks[].command' "$PLUGIN/hooks/hooks.json")
 reset
 out=$(edit "$SID" "$PLANS/2026-11-22-galdr.md" | env -i HOME="$SB/home" PATH="$SYS" \
     XDG_STATE_HOME="$SB/state" GALDR_CONFIG="$SB/config.json" \
     CLAUDE_PLUGIN_ROOT="$SB/root space/galdr" bash -c "$CMD" 2>"$SB/err")
 rc=$? err=$(<"$SB/err")
-check "plugin-root-space: run as hooks.json writes it (Edit|Write), it records" \
+check "plugin-root-space: run as hooks.json writes it (Bash|Edit|Write), it records" \
     'silent && [[ $CMD == *plan-track.sh* ]] && recorded "$PLANS/2026-11-22-galdr.md"'
+check "a failed Bash call runs the same command, from PostToolUseFailure" \
+    '[[ $(jq -r ".hooks.PostToolUseFailure[] | select(.matcher == \"Bash\") | .hooks[].command" "$PLUGIN/hooks/hooks.json") == "$CMD" ]]'
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 ((fail == 0))

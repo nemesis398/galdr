@@ -25,7 +25,8 @@ a space in its path works.
 | SessionStart | `statusline-link` | 5 s | keeps a link at a fixed path to the running version's status line |
 | PreToolUse, matcher `WebSearch` | `web-route` | 5 s | sends WebSearch to `searx` while SearXNG answers |
 | PreToolUse, matcher `Bash` | `cmd-guard` | 10 s | refuses a command whose shape is known to hang, and says what to run instead |
-| PostToolUse, matcher `Edit\|Write` | `plan-track` | 5 s | records the plan file a session edits, for the status line |
+| PostToolUse, matcher `Bash\|Edit\|Write` | `plan-track` | 5 s | records the plan file a session changes, for the status line |
+| PostToolUseFailure, matcher `Bash` | `plan-track` | 5 s | the same for a command that changed a plan and then failed |
 | WorktreeCreate | `worktree-create` | 600 s | creates and provisions the worktree: ignored files, dependencies, the repository's setup |
 | WorktreeRemove | `worktree-remove` | 60 s | runs the repository's teardown, removes the worktree, and its branch when that is safe |
 | SubagentStop | `worktree-subagent-stop` | 30 s | sweeps idle subagent worktrees, which Claude Code never removes |
@@ -120,10 +121,14 @@ detached, `wt` in a linked worktree), and nothing prints outside a
 repository. The session id (first 8 characters) shows only next to `bg`.
 
 The plan is the `*.md` file directly in `plans.dir` that the session last
-edited with Edit or Write, as the `plan-track` hook recorded it. A split
+changed with Edit, Write or Bash, as the `plan-track` hook recorded it. A
+Bash call counts when its command holds the plan's file name (with or without
+`.md`), or the name of a split plan's folder, and the file changed while the
+command ran. A name that a glob or a script fills in is not seen, nor is a
+change that a background command makes later. A split
 plan is a folder in `plans.dir`: its hub is `<slug>/<slug>.md`, its parts
 are `<slug>/<slug> – <section>.md`, also one folder deeper for a part that
-was split again, and an edit of the hub or of any part records the hub,
+was split again, and a change of the hub or of any part records the hub,
 whose `progress` counts hub and parts together. Its name
 drops `.md` and a leading `YYYY-MM-DD-`, so `2026-11-22-galdr.md` prints as
 `galdr`. The percentage is the frontmatter's `progress:`, and `status: done`
@@ -238,9 +243,9 @@ runs only that root file:
 
 On `agy` 1.5.32 the CLI creates files with `write_file` (`Path`, `Content`)
 and edits with `edit_file` (`Path`, `Target`, `Replacement`), seen live.
-`plan-track` tracks those two tools only. It does not track
-`replace_file_content` or `write_to_file`, which `agy`'s importer also maps
-and which are probably the Antigravity App's.
+There, `plan-track` tracks those two tools only. It does not track commands,
+or `replace_file_content` and `write_to_file`, which `agy`'s importer also
+maps and which are probably the Antigravity App's.
 
 The shim translates Antigravity's hook input and replies to Claude Code's
 form; its [`README.md`](shim/README.md) holds the tool map and the reply
