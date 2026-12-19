@@ -46,7 +46,7 @@
     },
     {
       "name": "mimir",
-      "source": {"source": "github", "repo": "nemesis398/mimir", "ref": "v0.1.0"},
+      "source": {"source": "github", "repo": "nemesis398/mimir", "ref": "v0.2.0"},
       "description": "Vault structure: one config checks an Obsidian vault, counts plan progress, splits long notes and starts new ones."
     },
     {

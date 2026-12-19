@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.2 - 2026-12-19
+
+- The marketplace moves `mimir` to `v0.2.0`: a kind can live in a system folder at the vault root, `new.py` files it there without `--area`, and `check.py` reports a note of that kind anywhere else. A kind's `folder` of several parts is now matched as a whole path.
+- `galdr` 0.11.2: the version moves with the marketplace; the hooks and the status line are unchanged.
+
 ## 0.11.1 - 2026-12-19
 
 - `lead` 0.1.3: a reviewer's finding is measured before it goes to the user as a decision, a worker's progress is read from its transcript and not from a plain `stat`, and Workflow `args` may arrive as a JSON string.
