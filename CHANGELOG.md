@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.1 - 2026-12-19
+
+- `lead` 0.1.3: a reviewer's finding is measured before it goes to the user as a decision, a worker's progress is read from its transcript and not from a plain `stat`, and Workflow `args` may arrive as a JSON string.
+- The marketplace moves `conventional-commits` to `v0.1.1`, which says how to commit only what is yours in a checkout that several sessions share.
+- `galdr` 0.11.1: the version moves with the marketplace; the hooks and the status line are unchanged.
+
 ## 0.11.0 - 2026-12-19
 
 - `galdr`: the new PreToolUse hook `cmd-guard` refuses Bash commands whose shape is known to hang: loops that wait for an own job, `pgrep -f` in a loop, a reader on the open stdin that a heredoc leaves, long foreground sleeps, network calls without a time limit, a signed commit while the SSH agent is locked, and firewalld calls that raise a password dialog. A push that needs a tap on a security key opens Claude Code's permission prompt first. It notes slow commands that hide their progress. It needs `python3` and does nothing without it.
