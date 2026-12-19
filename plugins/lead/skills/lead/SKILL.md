@@ -91,9 +91,13 @@ xhigh.
 2. **Dispatch the wave**: one Agent call per task, all independent tasks in one
    message. A prompt is about eight lines that point at the plan's Global
    Constraints, its Interfaces blocks and the task's own section. No per-task
-   brief files, except the brief `dvergr run` needs, in the scratchpad.
+   brief files, except the brief `dvergr run` needs, in the scratchpad. In a
+   Workflow script, `args` can arrive as a JSON string: parse it, or embed the
+   data in the script.
 3. **Wait.** A notification while other workers still run gets one line of
-   acknowledgement, not a review.
+   acknowledgement, not a review. A worker's `tasks/ID.output` is a symlink to
+   its transcript. Check progress with `wc -l`; a plain `stat` shows the link
+   and makes a live worker look hung.
 4. **Read the diff, not the files**, and the gate's result. Then tick the
    plan's box with the evidence (commit, test count) and any ruling made.
 5. **Review** as below, then the next wave.
@@ -118,6 +122,10 @@ xhigh.
 
 Per-task reviews pass holes that the plan itself wrote in; the whole-branch
 review is the one that catches them, so it is never skipped.
+
+A finding is a hypothesis until its consequence is measured. Before a
+reviewer's finding goes to the user as a decision, try the change it asks for
+and read what it costs, such as new errors or a red gate.
 
 ## When not to delegate
 
