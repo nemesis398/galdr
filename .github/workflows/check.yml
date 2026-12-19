@@ -49,11 +49,11 @@ jobs:
             exit 1
           fi
 
-  # The hook tests on an Intel Mac: BSD stat, date and find, no setsid, flock
+  # The hook tests on a Mac: BSD stat, date and find, no setsid, flock
   # or timeout, and no GNU coreutils, so the ports are tested without the
   # g-prefixed tools. Homebrew's bash runs them, as on a user's Mac.
   shell-macos:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install bash and jq
