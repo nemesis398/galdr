@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.5 - 2026-12-21
+
+- The marketplace moves `ai-memory` to `v0.4.0`: its lint looks for addresses and token-like runs in memory notes only, and a superseded note in the archive has no size cap.
+- `galdr` 0.11.5: the version moves with the marketplace; the hooks and the status line are unchanged.
+
 ## 0.11.4 - 2026-12-21
 
 - The marketplace moves `journal` to `v0.6.1` and `handoff` to `v0.3.2`: their hooks no longer take a mention of a command for a run of it, the advisor sees a `vault-commit` whose message has a body, and long commands are read in no time.
