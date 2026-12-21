@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.3 - 2026-12-21
+
+- The marketplace moves `journal` to `v0.6.0`: with the key `journal.log`, a vault keeps a log with one line per change instead of session notes. Without the key nothing changes.
+- The marketplace moves `ai-memory` to `v0.3.1`, whose lint takes session notes in the archive folder, and `handoff` to `v0.3.1`, whose advisor counts a log line as a journal entry and sees the skills' scripts when their path is quoted.
+- `galdr` 0.11.3: the version moves with the marketplace; the hooks and the status line are unchanged.
+
 ## 0.11.2 - 2026-12-19
 
 - The marketplace moves `mimir` to `v0.2.0`: a kind can live in a system folder at the vault root, `new.py` files it there without `--area`, and `check.py` reports a note of that kind anywhere else. A kind's `folder` of several parts is now matched as a whole path.
