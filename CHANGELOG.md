@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.4 - 2026-12-21
+
+- The marketplace moves `journal` to `v0.6.1` and `handoff` to `v0.3.2`: their hooks no longer take a mention of a command for a run of it, the advisor sees a `vault-commit` whose message has a body, and long commands are read in no time.
+- `galdr` 0.11.4: the version moves with the marketplace; the hooks and the status line are unchanged. A test of the shim measures in milliseconds.
+
 ## 0.11.3 - 2026-12-21
 
 - The marketplace moves `journal` to `v0.6.0`: with the key `journal.log`, a vault keeps a log with one line per change instead of session notes. Without the key nothing changes.
