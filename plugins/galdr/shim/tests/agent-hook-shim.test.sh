@@ -584,17 +584,20 @@ check "jq without regex builtins: reply is built without sub or test" \
     '[[ $rc == 0 ]] && same_json "$out" "$want"'
 
 # A fast hook must not stall on the timeout watcher, and the watcher must not
-# leave a sleep behind holding stdout open.
+# leave a sleep behind holding stdout open. In milliseconds: by whole seconds,
+# a run of little more than one can count as two. The locale sets the sign
+# before the fraction.
+now_ms() { local us=${EPOCHREALTIME/[.,]/}; echo "${us%???}"; }
 fix1_fast=1
 rm -f "$SLEEP_LOG"
 for _ in $(seq 1 30); do
-    t0=$(date +%s)
+    t0=$(now_ms)
     out=$(PATH="$SLEEPBIN:$PATH" SHIM_TIMEOUT=5 "${SHIM_RUN[@]}" \
         PreToolUse true <"$FIXTURES/PreToolUse-run_command.json" 2>"$SB/err" | cat)
     rc=$?
-    t1=$(date +%s)
+    t1=$(now_ms)
     err=$(<"$SB/err")
-    if [ $((t1 - t0)) -ge 2 ]; then
+    if [ $((t1 - t0)) -ge 2000 ]; then
         fix1_fast=0
         break
     fi
