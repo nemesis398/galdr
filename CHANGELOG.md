@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.6 - 2026-12-28
+
+- The marketplace moves `handoff` to `v0.3.3`: a handoff comment opens with a marker that Plane keeps, so resuming finds the newest handoff and not a later comment.
+- `galdr` 0.11.6: the version moves with the marketplace; the hooks and the status line are unchanged.
+
 ## 0.11.5 - 2026-12-21
 
 - The marketplace moves `ai-memory` to `v0.4.0`: its lint looks for addresses and token-like runs in memory notes only, and a superseded note in the archive has no size cap.
