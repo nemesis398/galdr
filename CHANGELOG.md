@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.7 - 2026-12-31
+
+- The marketplace moves `journal` to `v0.7.0`: `log_note.py add` takes an optional `--time HH:MM`, for a log line about something that happened earlier.
+- `galdr` 0.11.7: the version moves with the marketplace; the hooks and the status line are unchanged.
+
 ## 0.11.6 - 2026-12-28
 
 - The marketplace moves `handoff` to `v0.3.3`: a handoff comment opens with a marker that Plane keeps, so resuming finds the newest handoff and not a later comment.
